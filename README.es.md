@@ -1,0 +1,82 @@
+# A11yLabelsAuditor
+
+[English](README.md) · **Español**
+
+Descubre qué [etiquetas de accesibilidad del App Store](https://developer.apple.com/help/app-store-connect/manage-app-accessibility/overview-of-accessibility-nutrition-labels) (*Accessibility Nutrition Labels*) **no** está lista para declarar tu app de iOS.
+
+A11yLabelsAuditor recorre las tareas habituales de tu app en un test de UI, audita cada pantalla en modo claro, en modo oscuro y con texto grande, y genera un informe HTML autocontenido, organizado por etiqueta del App Store. Mira [un informe de ejemplo](docs/example-report.html) (descárgalo para abrirlo). El informe está en inglés.
+
+> Las comprobaciones automáticas pueden encontrar problemas, pero no demostrar que una app cumple con una etiqueta. Por eso el informe nunca lo afirma: te indica qué debes comprobar a mano.
+
+## Instalación
+
+En Xcode, elige **File > Add Package Dependencies**, introduce esta URL y añade el producto `A11yLabelsAuditor` solo a tu **target de tests de UI**. Requiere iOS 17 y Xcode 16 o posterior.
+
+```
+https://github.com/drizztneko/A11yLabelsAuditor
+```
+
+## Uso
+
+Describe una tarea en un test de UI:
+
+```swift
+import A11yLabelsAuditor
+import XCTest
+
+final class AccessibilityLabelTests: XCTestCase {
+    @MainActor
+    func testLabels() throws {
+        let audit = LabelAudit(name: "My App", claiming: [.voiceOver, .darkInterface])
+
+        try audit.task("Add a habit") { step in
+            try step.check("Habit list")
+            step.app.buttons["add"].tap()
+            try step.check("New habit")
+        }
+
+        try audit.finish(in: self)
+    }
+}
+```
+
+- Los pasos se ejecutan una vez por configuración, siempre con la app recién abierta.
+- `claiming` son las etiquetas que declaras. El test **falla si la auditoría contradice alguna**, así que puede protegerlas en CI.
+- No se tienen en cuenta el contraste de los emojis ni el contenido que queda detrás de una barra de pestañas flotante, porque la auditoría de Apple da resultados engañosos en esos casos. Para cubrir el contenido oculto, desplaza la pantalla y vuelve a llamar a `check`.
+- `ignore` descarta falsos positivos conocidos: `ignore: { $0.check == .contrast && $0.element == "Logo" }`.
+- Los informes HTML y JSON se adjuntan al resultado del test. Para guardarlos también en una carpeta desde un simulador, define `TEST_RUNNER_A11Y_LABELS_OUTPUT=/una/carpeta` al llamar a `xcodebuild`.
+
+## Qué comprueba
+
+| Etiqueta | Comprobación automática |
+|---|---|
+| VoiceOver | Detección de elementos, descripciones y rasgos (*traits*) |
+| Voice Control | Detección de elementos y descripciones |
+| Larger Text | Compatibilidad con Dynamic Type y texto cortado en AX3 |
+| Sufficient Contrast | Contraste en modo claro y oscuro |
+| Dark Interface | Pantallas que siguen claras en modo oscuro |
+| Differentiate Without Color Alone, Reduced Motion, Captions, Audio Descriptions | Ninguna: solo revisión manual |
+
+La mayoría de las comprobaciones usan `performAccessibilityAudit`, de Apple. La del modo oscuro y la correspondencia con las etiquetas son la interpretación que hace este proyecto de los criterios de Apple. También se avisa de las zonas táctiles pequeñas, pero no cuentan en contra de ninguna etiqueta.
+
+## CI: prepara antes el simulador
+
+En un simulador nuevo, un test de UI puede pedir el modo oscuro sin que cambie nada en pantalla (observado con Xcode 27.3 e iOS 27.3). A11yLabelsAuditor lo detecta y se detiene con un error en lugar de culpar a tu app. Se evita cambiando la apariencia con `simctl` antes del test, que es lo que hace este script:
+
+```sh
+Scripts/prepare-simulator.sh <id del simulador>
+```
+
+## Desarrollo
+
+```sh
+swift test   # correspondencia con las etiquetas e informe
+Scripts/prepare-simulator.sh <id del simulador>
+xcodebuild test -project Demo/Demo.xcodeproj -scheme Demo -destination 'id=<id del simulador>'
+```
+
+La app de ejemplo tiene una variante con fallos de accesibilidad puestos a propósito y otra corregida. Los tests comprueban que los fallos de la primera se detectan y que la segunda sale limpia.
+
+## Licencia
+
+[MIT](LICENSE) © Álvaro M. Romero Martínez. Proyecto no afiliado a Apple.

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test
+
+  demo:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [testBrokenVariantIsDetected, testFixedVariantKeepsItsClaims]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare a simulator
+        run: |
+          device=$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-")) | .value[]
+              | select(.name | startswith("iPhone"))] | last | .udid')
+          Scripts/prepare-simulator.sh "$device"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+      - name: Audit the demo app
+        env:
+          TEST_RUNNER_A11Y_LABELS_OUTPUT: ${{ runner.temp }}/report
+        run: |
+          xcodebuild test -project Demo/Demo.xcodeproj -scheme Demo -destination "id=$DEVICE" \
+            -only-testing:DemoUITests/LabelTests/${{ matrix.test }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: report-${{ matrix.test }}
+          path: ${{ runner.temp }}/report
+          if-no-files-found: ignore
