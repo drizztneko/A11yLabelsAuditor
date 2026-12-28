@@ -22,11 +22,11 @@ body:
       options:
         - Contrast
         - Dynamic Type
-        - Text clipped
+        - Clipped text
         - Element description
         - Element detection
         - Hit region
-        - Trait
+        - Traits
         - Bright screen in dark mode
         - Not sure
     validations:

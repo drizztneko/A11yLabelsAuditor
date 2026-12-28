@@ -101,10 +101,6 @@ En un simulador nuevo, un test de UI puede pedir el modo oscuro sin que cambie n
 Scripts/prepare-simulator.sh <id del simulador>
 ```
 
-## Opiniones y problemas
-
-Es una versión inicial, probada en pocas apps. Si avisa de algo que no es un problema, se le escapa alguno o te cuesta añadirla a tu app, [abre una incidencia](https://github.com/drizztneko/A11yLabelsAuditor/issues/new/choose), en español o en inglés.
-
 ## Desarrollo
 
 ```sh
@@ -114,6 +110,10 @@ xcodebuild test -project Demo/Demo.xcodeproj -scheme Demo -destination 'id=<id d
 ```
 
 La app de ejemplo tiene una variante con fallos de accesibilidad puestos a propósito y otra corregida. Los tests comprueban que los fallos de la primera se detectan y que la segunda sale limpia.
+
+## Opiniones y problemas
+
+Es una versión inicial, probada en pocas apps. Si avisa de algo que no es un problema, se le escapa alguno o te cuesta añadirla a tu app, [abre una incidencia](https://github.com/drizztneko/A11yLabelsAuditor/issues/new/choose), en español o en inglés.
 
 ## Licencia
 

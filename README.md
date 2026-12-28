@@ -101,10 +101,6 @@ On a new simulator, a UI test can ask for dark mode and get no visible change (s
 Scripts/prepare-simulator.sh <device id>
 ```
 
-## Feedback
-
-This is an early version, tried on few apps. If it reports something that is not a problem, misses one or is hard to add to your app, please [open an issue](https://github.com/drizztneko/A11yLabelsAuditor/issues/new/choose), in English or Spanish.
-
 ## Development
 
 ```sh
@@ -114,6 +110,10 @@ xcodebuild test -project Demo/Demo.xcodeproj -scheme Demo -destination 'id=<devi
 ```
 
 The demo app has a variant with planted accessibility bugs and a corrected one. The tests check that the first is caught and that the second comes out clean.
+
+## Feedback
+
+This is an early version, tried on few apps. If it reports something that is not a problem, misses one or is hard to add to your app, please [open an issue](https://github.com/drizztneko/A11yLabelsAuditor/issues/new/choose), in English or Spanish.
 
 ## License
 
