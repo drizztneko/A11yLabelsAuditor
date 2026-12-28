@@ -350,6 +350,12 @@ public struct Report: Codable, Sendable {
         return complete ? .noIssuesDetected : .notChecked
     }
 
+    /// Whether some results that count for this label were left out because of a floating bar.
+    func hasCoveredResults(for label: NutritionLabel) -> Bool {
+        let checks = label.checks.intersection([.contrast, .textClipped])
+        return screens.contains { ($0.coveredByBar ?? 0) > 0 && !$0.configuration.checks.isDisjoint(with: checks) }
+    }
+
     /// Claimed labels that the audit contradicts.
     public var contradictedClaims: [NutritionLabel] {
         NutritionLabel.allCases.filter { claimed.contains($0) && status(for: $0) == .issuesFound }

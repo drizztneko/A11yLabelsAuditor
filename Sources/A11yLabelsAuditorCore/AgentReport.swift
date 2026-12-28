@@ -44,7 +44,7 @@ extension Report {
             let result = switch status(for: label) {
             case .issuesFound: "Issues found"
             case .needsReview: "Doubtful results to review"
-            case .noIssuesDetected: "No issues detected"
+            case .noIssuesDetected: hasCoveredResults(for: label) ? "No issues detected, some results left out" : "No issues detected"
             case .manualReviewOnly: "Not automated"
             case .notChecked: "Not fully checked"
             }
