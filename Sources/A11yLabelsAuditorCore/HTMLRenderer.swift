@@ -29,10 +29,13 @@ extension Report {
         let issues = issues
         let screenCount = anchors.count
         let audited = "\(screenCount) \(screenCount == 1 ? "screen" : "screens") audited"
+        guard screenCount > 0 else {
+            return "<section class=summary><h2>Summary</h2><p class=lead>No screen was audited.</p></section>"
+        }
         guard !issues.isEmpty else {
             return "<section class=summary><h2>Summary</h2><p class=lead>No issues detected. \(audited).</p></section>"
         }
-        let new = Set(comparison?.new ?? [])
+        let new = comparison?.new ?? []
         let rows = Report.ranked(issues).map { check, found in
             let labels = NutritionLabel.allCases.filter(check.labels.contains).map(\.title).joined(separator: ", ")
             // Emoji and bare numbers are hard to locate, so show names with words when there are any.
@@ -48,11 +51,11 @@ extension Report {
             return """
             <tr><td><strong>\(esc(check.problem))</strong><br>\(esc(check.advice))\
             \(examples.isEmpty ? "" : "<br><span class=muted>For example: \(examples)\(more)</span>")</td>
-            <td>\(countText(found))\(newText(found.count(where: new.contains)))</td><td>\(labels.isEmpty ? "No label" : esc(labels))</td><td>\(links)</td></tr>
+            <td>\(countText(found))\(newText(new.filter { $0.check == check }.elementCount))</td><td>\(labels.isEmpty ? "No label" : esc(labels))</td><td>\(links)</td></tr>
             """
         }.joined()
         return """
-        <section class=summary><h2>Summary</h2><p class=lead>\(countText(issues))\(comparison == nil ? "" : ", \(new.count) new since the baseline"). \(audited).</p>
+        <section class=summary><h2>Summary</h2><p class=lead>\(countText(issues))\(comparison == nil ? "" : ", \(new.elementCount) new since the baseline"). \(audited).</p>
         <div class=scroll><table><thead><tr><th>What to fix, most failures first</th><th>Found</th>\
         <th>Label affected</th><th>Where</th></tr></thead><tbody>\(rows)</tbody></table></div>
         <p class=muted>The same problem on the same element counts once, even if it appears on several screens. \
@@ -65,8 +68,8 @@ extension Report {
     }
 
     private func countText(_ issues: [Issue]) -> String {
-        let nearMisses = issues.count(where: \.isNearMiss)
-        let failures = issues.count - nearMisses
+        let failures = issues.failureCount
+        let nearMisses = issues.elementCount - failures
         var parts: [String] = []
         if failures > 0 { parts.append("\(failures) \(failures == 1 ? "issue" : "issues")") }
         if nearMisses > 0 { parts.append("\(nearMisses) near \(nearMisses == 1 ? "miss" : "misses")") }

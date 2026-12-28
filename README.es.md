@@ -65,7 +65,7 @@ Guarda una lista de fallos conocidos (*baseline*) para que el test falle solo co
 try audit.finish(in: self, enforcing: .new(baseline: "main-baseline.json"))
 ```
 
-Grábala una vez en un simulador con `TEST_RUNNER_A11Y_LABELS_RECORD=1`, revisa el archivo y súbelo junto al test. Quita las entradas a medida que las arregles. Al comparar se ignoran los números de los textos, para que un contador no parezca un fallo nuevo. La lista nunca justifica una etiqueta declarada.
+Grábala una vez en un simulador con `TEST_RUNNER_A11Y_LABELS_RECORD=1`, revisa el archivo y súbelo junto al test. Quita las entradas a medida que las arregles. Un fallo es nuevo si aparece en otra pantalla, en otra configuración o en más elementos de los grabados. Los números de los textos se ignoran, para que un contador no parezca un fallo nuevo. La lista nunca justifica una etiqueta declarada.
 
 Con `.none`, el informe Markdown indica `NOT ENFORCED` cuando hay fallos, para que un test que pasa no se confunda con un resultado limpio.
 

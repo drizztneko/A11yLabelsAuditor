@@ -3,56 +3,110 @@
   "issues" : [
     {
       "check" : "brightInDarkMode",
-      "isNearMiss" : false,
+      "configuration" : "dark",
+      "failures" : 1,
+      "nearMisses" : 0,
+      "screen" : "Habit list",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "contrast",
+      "configuration" : "dark",
+      "element" : "Drink water",
+      "failures" : 1,
+      "nearMisses" : 0,
+      "screen" : "Habit list",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "contrast",
+      "configuration" : "dark",
+      "element" : "Go for a walk",
+      "failures" : 1,
+      "nearMisses" : 0,
+      "screen" : "Habit list",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "contrast",
+      "configuration" : "dark",
+      "element" : "Read # pages",
+      "failures" : 1,
+      "nearMisses" : 0,
+      "screen" : "Habit list",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "dynamicType",
+      "configuration" : "largeText",
+      "element" : "Habits",
+      "failures" : 1,
+      "nearMisses" : 0,
+      "screen" : "Habit list",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "contrast",
+      "configuration" : "standard",
+      "element" : "Drink water",
+      "failures" : 1,
+      "nearMisses" : 0,
+      "screen" : "Habit list",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "contrast",
+      "configuration" : "standard",
+      "element" : "Go for a walk",
+      "failures" : 1,
+      "nearMisses" : 0,
+      "screen" : "Habit list",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "contrast",
+      "configuration" : "standard",
+      "element" : "Read # pages",
+      "failures" : 1,
+      "nearMisses" : 0,
+      "screen" : "Habit list",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "elementDescription",
+      "configuration" : "standard",
+      "element" : "add",
+      "failures" : 1,
+      "identifier" : "add",
+      "nearMisses" : 0,
+      "screen" : "Habit list",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "hitRegion",
+      "configuration" : "standard",
+      "element" : "add",
+      "failures" : 1,
+      "identifier" : "add",
+      "nearMisses" : 0,
       "screen" : "Habit list",
       "task" : "Add a habit"
     },
     {
       "check" : "brightInDarkMode",
-      "isNearMiss" : false,
+      "configuration" : "dark",
+      "failures" : 1,
+      "nearMisses" : 0,
       "screen" : "New habit",
       "task" : "Add a habit"
     },
     {
-      "check" : "contrast",
-      "element" : "Drink water",
-      "isNearMiss" : false,
-      "task" : "Add a habit"
-    },
-    {
-      "check" : "contrast",
-      "element" : "Go for a walk",
-      "isNearMiss" : false,
-      "task" : "Add a habit"
-    },
-    {
-      "check" : "contrast",
-      "element" : "Read # pages",
-      "isNearMiss" : false,
-      "task" : "Add a habit"
-    },
-    {
-      "check" : "dynamicType",
-      "element" : "Habits",
-      "isNearMiss" : false,
-      "task" : "Add a habit"
-    },
-    {
-      "check" : "elementDescription",
-      "element" : "add",
-      "isNearMiss" : false,
-      "task" : "Add a habit"
-    },
-    {
-      "check" : "hitRegion",
-      "element" : "add",
-      "isNearMiss" : false,
-      "task" : "Add a habit"
-    },
-    {
       "check" : "textClipped",
+      "configuration" : "largeText",
       "element" : "Choose when you want to be reminded.",
-      "isNearMiss" : false,
+      "failures" : 1,
+      "nearMisses" : 0,
+      "screen" : "New habit",
       "task" : "Add a habit"
     }
   ]

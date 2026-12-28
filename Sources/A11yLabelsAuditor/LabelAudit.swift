@@ -12,6 +12,8 @@ public final class LabelAudit {
     private let configurations: [Configuration]
     private let ignore: (Finding) -> Bool
     private var darkModeVerified = false
+    /// Which audit wrote each file, to catch two audits that would overwrite each other.
+    private static var writers: [String: String] = [:]
 
     /// - Parameters:
     ///   - claiming: Labels you declare in App Store Connect. `finish` fails the test if the audit contradicts one.
@@ -88,16 +90,20 @@ public final class LabelAudit {
         encoder.dateEncodingStrategy = .iso8601
         var missingBaseline: String?
         report.baseline = nil
-        report.isEnforced = enforcing != .none
+        report.mode = enforcing == .none ? .reportOnly : .all
         if case .new(let baseline) = enforcing {
             let url = URL(filePath: "\(file)").deletingLastPathComponent().appending(path: baseline)
             if environment["A11Y_LABELS_RECORD"] == "1" {
                 try encoder.encode(Baseline(recording: report)).write(to: url)
+                report.mode = .baselineRecorded
+            } else {
+                report.mode = .baseline
             }
             if let data = try? Data(contentsOf: url) {
                 report.baseline = try JSONDecoder().decode(Baseline.self, from: data)
             } else {
-                missingBaseline = url.path()
+                missingBaseline = url.path(percentEncoded: false)
+                report.mode = .baselineMissing
             }
         }
         let files = [
@@ -105,6 +111,11 @@ public final class LabelAudit {
             ("a11y-labels.html", "public.html", Data(report.html().utf8)),
             ("a11y-labels.json", "public.json", try encoder.encode(report)),
         ]
+        let writer = "\(testCase.name) \(report.app)"
+        guard Self.writers[report.fileName, default: writer] == writer else {
+            throw LabelAuditError.duplicateName(report.app)
+        }
+        Self.writers[report.fileName] = writer
         let output = environment["A11Y_LABELS_OUTPUT"].map { URL(filePath: $0) }
         for (name, type, data) in files {
             let attachment = XCTAttachment(data: data, uniformTypeIdentifier: type)
@@ -119,14 +130,18 @@ public final class LabelAudit {
         }
         // Only now, so that the reports are there to review before recording it.
         if let missingBaseline { throw LabelAuditError.baselineNotFound(missingBaseline) }
+        if report.screens.isEmpty {
+            XCTFail("No screen was audited. Call check in every task.", file: file, line: line)
+        }
         for label in report.contradictedClaims {
             let summaries = Set(report.findings(for: label).map(\.summary)).sorted().joined(separator: "; ")
             XCTFail("\(label.title) is claimed, but the audit found issues: \(summaries)", file: file, line: line)
         }
         let blocking = report.blockingIssues
         if !blocking.isEmpty {
-            let list = blocking.prefix(5).map { "\($0.check.title): \($0.element ?? $0.screens.first ?? "")" }.joined(separator: "; ")
-            XCTFail("\(blocking.count) \(report.baseline == nil ? "" : "new ")accessibility \(blocking.count == 1 ? "issue" : "issues")\(report.baseline == nil ? "" : " since the baseline"): \(list)\(blocking.count > 5 ? "…" : ".") "
+            let count = blocking.reduce(0) { $0 + $1.count }
+            let list = blocking.prefix(5).map { "\($0.check.title): \($0.element ?? "\($0.count) on \($0.screens[0])")" }.joined(separator: "; ")
+            XCTFail("\(count) \(report.baseline == nil ? "" : "new ")accessibility \(count == 1 ? "issue" : "issues")\(report.baseline == nil ? "" : " since the baseline"): \(list)\(blocking.count > 5 ? "…" : ".") "
                 + "See a11y-labels.md in the test attachments.", file: file, line: line)
         }
     }
@@ -193,12 +208,15 @@ public final class LabelAudit {
 public enum LabelAuditError: Error, CustomStringConvertible {
     case darkModeNotApplied
     case baselineNotFound(String)
+    case duplicateName(String)
 
     public var description: String {
         switch self {
         case .darkModeNotApplied:
             "The device did not switch to dark mode, so the dark results would be meaningless. "
                 + "Prepare the simulator before testing: Scripts/prepare-simulator.sh <device id>"
+        case .duplicateName(let name):
+            "Another audit already uses the name \"\(name)\" or one that gives the same file name. Give each audit its own."
         case .baselineNotFound(let path):
             "There is no baseline at \(path). Review the current issues, then record them on a simulator "
                 + "by running the test once with TEST_RUNNER_A11Y_LABELS_RECORD=1."
@@ -235,7 +253,7 @@ private extension Finding {
         var identifier: String?
         var rect: Rect?
         if let element = issue.element, element.exists {
-            name = [element.label, element.identifier].first { !$0.isEmpty }
+            name = [element.label, element.identifier].first { $0.contains { !$0.isWhitespace } }
             identifier = element.identifier.isEmpty ? nil : element.identifier
             let frame = element.frame
             if !frame.isEmpty, !frame.isInfinite {
