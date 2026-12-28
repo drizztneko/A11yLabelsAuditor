@@ -17,12 +17,21 @@ public struct Finding: Codable, Hashable, Sendable {
     public var detail: String
     /// Label or identifier of the affected element, when XCTest can resolve it.
     public var element: String?
+    /// Accessibility identifier, the most reliable way to find the element in code.
+    public var identifier: String?
     /// Element frame in screen points.
     public var frame: Rect?
 
-    public init(check: Check, summary: String, detail: String, element: String? = nil, frame: Rect? = nil) {
+    public init(check: Check, summary: String, detail: String, element: String? = nil,
+                identifier: String? = nil, frame: Rect? = nil) {
         self.check = check; self.summary = summary; self.detail = detail
-        self.element = element; self.frame = frame
+        self.element = element; self.identifier = identifier; self.frame = frame
+    }
+
+    /// Apple reports contrast just below the threshold with its own wording. If that wording ever changes,
+    /// these findings count as clear failures, which is the safe side.
+    public var isNearMiss: Bool {
+        check == .contrast && summary.localizedCaseInsensitiveContains("nearly passed")
     }
 
     /// Text contrast is meaningless for emoji, which bring their own colors.
@@ -78,6 +87,42 @@ public struct ScreenResult: Codable, Sendable {
     }
 }
 
+/// One finding on one screen, without exact repeats.
+struct Occurrence {
+    struct Place: Hashable {
+        var task, screen: String
+        var configuration: Configuration
+        var check: Check
+        var element, identifier: String?
+    }
+
+    var place: Place
+    var frame: Rect?
+    var isNearMiss: Bool
+}
+
+/// One problem to fix, however many screens and configurations it was seen in.
+public struct Issue: Sendable {
+    public var task: String
+    public var check: Check
+    public var element: String?
+    public var identifier: String?
+    /// How many elements it covers: more than one if several on a screen cannot be told apart by name.
+    public var count: Int
+    /// Position of each of them, when known, on the screen where most were found.
+    public var frames: [Rect]
+    /// Screens where it was seen, in audit order.
+    public var screens: [String]
+    public var configurations: [Configuration]
+    /// True only if it was never seen as a clear failure.
+    public var isNearMiss: Bool
+}
+
+extension [Issue] {
+    var elementCount: Int { reduce(0) { $0 + $1.count } }
+    var failureCount: Int { filter { !$0.isNearMiss }.elementCount }
+}
+
 /// There is deliberately no "supported" case: automation can only find evidence against a label.
 public enum Status: String, Codable, Sendable {
     case issuesFound
@@ -93,24 +138,108 @@ public struct Report: Codable, Sendable {
     /// Labels the team declares, or plans to declare, in App Store Connect.
     public var claimed: Set<NutritionLabel>
     public var screens: [ScreenResult]
+    /// Issues accepted before this run, if the team keeps a baseline.
+    public var baseline: Baseline?
+    public var mode = Mode.all
+
+    /// What the test compared the issues with.
+    public enum Mode: String, Codable, Sendable {
+        case all, baseline, baselineMissing, baselineRecorded, reportOnly
+    }
 
     public init(app: String, device: String, date: Date, claimed: Set<NutritionLabel>, screens: [ScreenResult] = []) {
         self.app = app; self.device = device; self.date = date
         self.claimed = claimed; self.screens = screens
     }
 
+    /// Also reads reports written before `baseline` and `mode` existed.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        app = try values.decode(String.self, forKey: .app)
+        device = try values.decode(String.self, forKey: .device)
+        date = try values.decode(Date.self, forKey: .date)
+        claimed = try values.decode(Set<NutritionLabel>.self, forKey: .claimed)
+        screens = try values.decode([ScreenResult].self, forKey: .screens)
+        baseline = try values.decodeIfPresent(Baseline.self, forKey: .baseline)
+        mode = try values.decodeIfPresent(Mode.self, forKey: .mode) ?? .all
+    }
+
     public func findings(for label: NutritionLabel) -> [Finding] {
         screens.flatMap(\.findings).filter { $0.check.labels.contains(label) }
     }
 
-    /// Findings without repeats: the same problem seen in another configuration or scroll position counts once.
-    public func distinctIssueCount(for label: NutritionLabel) -> Int {
-        Set(screens.flatMap { screen in
-            screen.findings.filter { $0.check.labels.contains(label) }.map { finding in
-                // Without an element, the screen is the only thing that tells two problems apart.
-                [screen.task, finding.check.rawValue, finding.element ?? "screen: \(screen.screen)"]
+    var occurrences: [Occurrence] {
+        screens.flatMap { screen in
+            var result: [Occurrence] = []
+            for finding in screen.findings {
+                let place = Occurrence.Place(task: screen.task, screen: screen.screen, configuration: screen.configuration,
+                                             check: finding.check, element: finding.element, identifier: finding.identifier)
+                // Apple's audit can report one element twice. Without a frame there is no way to know, so keep both.
+                if let frame = finding.frame, let index = result.firstIndex(where: { $0.place == place && $0.frame == frame }) {
+                    result[index].isNearMiss = result[index].isNearMiss && finding.isNearMiss
+                } else {
+                    result.append(Occurrence(place: place, frame: finding.frame, isNearMiss: finding.isNearMiss))
+                }
             }
-        }).count
+            return result
+        }
+    }
+
+    /// Findings without repeats: the same problem seen in another configuration or scroll position counts once.
+    public var issues: [Issue] { Report.issues(from: occurrences) }
+
+    static func issues(from occurrences: [Occurrence]) -> [Issue] {
+        var order: [[String?]] = []
+        var groups: [[String?]: [Occurrence]] = [:]
+        for occurrence in occurrences {
+            let place = occurrence.place
+            // Without a name, the screen is the only thing that tells two problems apart.
+            let isUnnamed = place.element == nil && place.identifier == nil
+            let key = [place.task, place.check.rawValue, place.element, place.identifier, isUnnamed ? place.screen : nil]
+            if groups[key] == nil { order.append(key) }
+            groups[key, default: []].append(occurrence)
+        }
+        return order.compactMap { groups[$0] }.map { group in
+            let first = group[0].place
+            // Several elements on a screen can share a name or have none: describe the place with the most.
+            var perPlace: [Occurrence.Place: [Occurrence]] = [:]
+            for occurrence in group { perPlace[occurrence.place, default: []].append(occurrence) }
+            let count = perPlace.values.map(\.count).max() ?? 0
+            let fullest = group.first { perPlace[$0.place]?.count == count }.flatMap { perPlace[$0.place] } ?? group
+            var screens: [String] = [], configurations: [Configuration] = []
+            for place in group.map(\.place) {
+                if !screens.contains(place.screen) { screens.append(place.screen) }
+                if !configurations.contains(place.configuration) { configurations.append(place.configuration) }
+            }
+            return Issue(task: first.task, check: first.check, element: first.element, identifier: first.identifier,
+                         count: count, frames: fullest.compactMap(\.frame),
+                         screens: screens, configurations: configurations, isNearMiss: group.allSatisfy(\.isNearMiss))
+        }
+    }
+
+    /// Screens that were not audited in every configuration.
+    public var incompleteScreens: [String] {
+        var seen = Set<[String]>()
+        return screens.filter { seen.insert([$0.task, $0.screen]).inserted }.filter { screen in
+            let audited = screens.filter { $0.task == screen.task && $0.screen == screen.screen }.map(\.configuration)
+            return Set(audited).count < Configuration.allCases.count
+        }.map(\.screen)
+    }
+
+    /// Grouped by check: most clear failures first, and within each check, clear failures and widespread issues first.
+    static func ranked(_ issues: [Issue]) -> [(check: Check, issues: [Issue])] {
+        Dictionary(grouping: issues, by: \.check).map { check, found in
+            (check, found.enumerated().sorted { a, b in
+                (a.element.isNearMiss ? 1 : 0, -a.element.screens.count, a.offset)
+                    < (b.element.isNearMiss ? 1 : 0, -b.element.screens.count, b.offset)
+            }.map(\.element))
+        }.sorted { a, b in
+            (b.1.failureCount, b.1.elementCount, a.0.rawValue) < (a.1.failureCount, a.1.elementCount, b.0.rawValue)
+        }
+    }
+
+    public func issues(for label: NutritionLabel) -> [Issue] {
+        issues.filter { $0.check.labels.contains(label) }
     }
 
     public func status(for label: NutritionLabel) -> Status {
