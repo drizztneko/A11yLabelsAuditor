@@ -1,0 +1,47 @@
+name: Wrong or missed result
+description: The report shows a problem that is not real, or misses one that is.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! These reports are the most useful feedback for this project. You can write in English or Spanish.
+        **This is public:** leave out screenshots, names or text that you cannot share.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happened?
+      options:
+        - It reports a problem that is not real
+        - It misses a real problem
+    validations:
+      required: true
+  - type: dropdown
+    id: check
+    attributes:
+      label: Which check?
+      options:
+        - Contrast
+        - Dynamic Type
+        - Text clipped
+        - Element description
+        - Element detection
+        - Hit region
+        - Trait
+        - Bright screen in dark mode
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What does the element look like, and what does the report say?
+      description: The line from the Markdown report helps. If you can, add a few lines of SwiftUI or UIKit that reproduce it.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: A11yLabelsAuditor 0.1.0, Xcode 27.3, iPhone 17 simulator with iOS 27.3
+    validations:
+      required: true

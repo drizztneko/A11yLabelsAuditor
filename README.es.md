@@ -6,6 +6,8 @@ Descubre qué [etiquetas de accesibilidad del App Store](https://developer.apple
 
 A11yLabelsAuditor recorre las tareas habituales de tu app en un test de UI, audita cada pantalla en modo claro, en modo oscuro y con texto grande, y genera un informe HTML autocontenido, organizado por etiqueta del App Store. Empieza con un resumen de lo que conviene arreglar primero. Mira [un informe de ejemplo](docs/example-report.html) (descárgalo para abrirlo) y [el mismo informe para agentes de código](docs/example-report.md). Los informes están en inglés.
 
+![Informe de ejemplo. Primero, un resumen con seis tipos de problema que arreglar. Después, una tarjeta por etiqueta del App Store con su resultado. Por último, capturas en modo claro, en modo oscuro y con texto grande, con cada problema recuadrado y numerado.](docs/report.gif)
+
 > Las comprobaciones automáticas pueden encontrar problemas, pero no demostrar que una app cumple con una etiqueta. Por eso el informe nunca lo afirma: te indica qué debes comprobar a mano.
 
 ## Instalación
@@ -15,6 +17,8 @@ En Xcode, elige **File > Add Package Dependencies**, introduce esta URL y añade
 ```
 https://github.com/drizztneko/A11yLabelsAuditor
 ```
+
+Usa la regla **Up to Next Minor Version** desde la `0.1.0`. Antes de la 1.0, una versión menor puede cambiar la forma de usarla; las [notas de cada versión](https://github.com/drizztneko/A11yLabelsAuditor/releases) lo explican.
 
 ## Uso
 
@@ -96,6 +100,10 @@ En un simulador nuevo, un test de UI puede pedir el modo oscuro sin que cambie n
 ```sh
 Scripts/prepare-simulator.sh <id del simulador>
 ```
+
+## Opiniones y problemas
+
+Es una versión inicial, probada en pocas apps. Si avisa de algo que no es un problema, se le escapa alguno o te cuesta añadirla a tu app, [abre una incidencia](https://github.com/drizztneko/A11yLabelsAuditor/issues/new/choose), en español o en inglés.
 
 ## Desarrollo
 

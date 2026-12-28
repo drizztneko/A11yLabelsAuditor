@@ -1,0 +1,37 @@
+name: Problem adding or running it
+description: You could not add it to your app, or the test stops before finishing.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        You can write in English or Spanish. **This is public:** remove paths, accounts and anything else that you cannot share.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Where did you get stuck?
+      description: What you did, what you expected and what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error or test output
+      render: text
+  - type: dropdown
+    id: place
+    attributes:
+      label: Where does it run?
+      options:
+        - Simulator, from Xcode
+        - Simulator, from the command line
+        - CI
+        - Physical device
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: A11yLabelsAuditor 0.1.0, Xcode 27.3, iPhone 17 simulator with iOS 27.3
+    validations:
+      required: true

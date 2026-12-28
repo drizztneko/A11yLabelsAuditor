@@ -8,7 +8,7 @@ An app without UI tests needs a UI test target. Create one just for the audit:
 
 1. Read how the app starts, signs in and navigates. List its **common tasks**: what people download the app to do, plus sign-in and onboarding. Ask a person to confirm the list if it is not obvious.
 2. Add a UI test target, for example `AppA11yTests`, and a **separate scheme** for it. The audit takes minutes, so it should not slow down the usual tests.
-3. Add the package `https://github.com/drizztneko/A11yLabelsAuditor` and link it **only to that target**, never to the app. Pin it to a revision or version.
+3. Add the package `https://github.com/drizztneko/A11yLabelsAuditor` and link it **only to that target**, never to the app. Use the rule "Up to Next Minor Version" from the latest release.
 4. Write one test per area of the app:
 
 ```swift
@@ -98,5 +98,5 @@ Then read `/tmp/a11y/a11y-labels-<audit name>.md`. There is one per audit.
 ## Work on this repository
 
 - `swift test` covers the label mapping, the baseline and the reports. The demo app covers the audit itself: see "Development" in the README.
-- `docs/example-report.html` and `docs/example-report.md` come from the demo's broken variant. Update them when the reports change.
+- `docs/example-report.html` and `docs/example-report.md` come from the demo's broken variant. Update them, and `docs/report.gif`, when the reports change.
 - Keep `README.md` and `README.es.md` in step.
