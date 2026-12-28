@@ -32,6 +32,6 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: A11yLabelsAuditor 0.1.0, Xcode 27.3, iPhone 17 simulator with iOS 27.3
+      placeholder: A11yLabelsAuditor 0.2.0, Xcode 27.3, iPhone 17 simulator with iOS 27.3
     validations:
       required: true
