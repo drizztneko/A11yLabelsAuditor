@@ -1,0 +1,24 @@
+name: Branch policy
+
+on:
+  pull_request:
+    # `edited` covers a pull request whose base branch is changed later.
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  from-develop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Only develop can be merged into main
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$BASE" = main ] && { [ "$HEAD" != develop ] || [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; }; then
+            echo "::error::Open this pull request against develop. Only develop is merged into main."
+            exit 1
+          fi
