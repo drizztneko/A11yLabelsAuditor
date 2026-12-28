@@ -49,7 +49,7 @@ final class AccessibilityLabelTests: XCTestCase {
 - Contrast of emoji and content behind a floating tab bar are left out, because Apple's audit measures them misleadingly. Scroll and `check` again to cover hidden content.
 - If your app draws its own floating bar, pass its buttons and contrast and cut-off text behind it are left out too. The report says how many results that hides: `LabelAudit(app: app, name: "My app", floatingBar: [app.buttons["Home"], app.buttons["Settings"]])`.
 - The summary separates clear failures from near misses, which are contrast just below what Apple's audit accepts. Both make the test fail.
-- Apple's audit sometimes reports low contrast where there is enough, such as on some glass buttons. If the screenshot shows at least 4.5:1, the result goes to a separate "to review" list with a dashed box. It does not fail the test, but the label is not shown as clean either: a person has to look. The clearest part of the element is what counts, so rows with several texts, text in two colors and gradients can end up there with a real problem.
+- Apple's audit sometimes reports low contrast where there is enough, such as on some glass buttons. If the screenshot shows at least 4.5:1, the result goes to a separate "to review" list with a dashed box. It does not fail the test, but the label is not shown as clean either: a person has to look. The clearest part of the element is what counts, so rows with several texts, text in two colors and gradients can end up there with a real problem. The same list takes amounts such as `-$238.05` that the audit calls unreadable, and text that it reports without saying where, as on maps.
 - The report warns when two screens look the same or a screen has a different navigation bar in each configuration, which usually means that a step did not get where it should. Apps that reopen where you left them are a common cause.
 - Give each audit its own name: the report files are named after it, and a repeated name fails the test.
 - `ignore` drops known false positives: `ignore: { $0.check == .contrast && $0.element == "Logo" }`.
@@ -94,7 +94,7 @@ With `.none`, the Markdown report says `NOT ENFORCED` when there are issues, so 
 | Dark Interface | Screens that stay bright in dark mode |
 | Differentiate Without Color Alone, Reduced Motion, Captions, Audio Descriptions | None: manual review only |
 
-Most checks use Apple's `performAccessibilityAudit`. The dark mode check and the mapping to labels are this project's interpretation of Apple's criteria. Small hit regions are reported too, but do not count against any label.
+Most checks use Apple's `performAccessibilityAudit`. The dark mode check and the mapping to labels are this project's interpretation of Apple's criteria. Small hit regions are reported too, but do not count against any label. Element detection usually gives no location, so it asks for a review instead of failing the test: go through those screens with VoiceOver.
 
 ## CI: prepare the simulator first
 

@@ -9,7 +9,10 @@ extension Report {
             lines.append("- The baseline was recorded on \(inline(baseline.device)). A different device or iOS version can change the results.")
         }
         if comparison?.needsRecording == true {
-            lines.append("- The baseline was recorded with an earlier version and accepts results that are now under \"To review\". A person should review it and record it again.")
+            lines.append("- The baseline accepts results that are now under \"To review\", or that share a place with one. Known issues in the same place can show as new because of it. A person should review it and record it again.")
+        }
+        if let voiceOverWarning {
+            lines.append("- **VoiceOver needs a person:** \(inline(voiceOverWarning))")
         }
         if !coveredByBar.isEmpty {
             lines.append("- Not checked: contrast and cut-off text behind a floating bar. Scroll and check again. Results left out: \(coveredByBar.map(inline).joined(separator: " · ")).")
@@ -29,11 +32,13 @@ extension Report {
             lines += section("Issues", issues, empty: "None detected.")
         }
         if !doubtful.isEmpty {
-            lines += ["", "## To review", "",
-                      "Apple’s audit reports low contrast here, but the screenshot shows at least 4.5:1. These do not fail the test. "
-                          + "A person has to look at each one: text in two colors, several texts in one element or a gradient can hide a real problem.", ""]
-            lines += doubtful.map { issue in
-                "- \(subject(issue)): \(places(issue))" + (issue.measuredContrast.map { String(format: ", measured %.1f:1", $0) } ?? "")
+            lines += ["", "## To review", "", "Results that may be wrong. They do not fail the test. A person has to look at each one."]
+            for doubt in Finding.Doubt.allCases {
+                let found = doubtful.filter { $0.check == doubt.check }
+                guard !found.isEmpty else { continue }
+                lines += ["", "\(doubt.explanation)", ""] + found.map { issue in
+                    "- \(subject(issue))\(identifier(issue)): \(places(issue))" + (issue.measuredContrast.map { String(format: ", measured %.1f:1", $0) } ?? "")
+                }
             }
         }
         lines += ["", "## Labels", "", "No automated result proves support for a label. Each one needs its manual check, done by a person.", "",
@@ -42,7 +47,7 @@ extension Report {
             let result = switch status(for: label) {
             case .issuesFound: "Issues found"
             case .needsReview: "Doubtful results to review"
-            case .noIssuesDetected: "No issues detected"
+            case .noIssuesDetected: hasCoveredResults(for: label) ? "No issues detected, some results left out" : "No issues detected"
             case .manualReviewOnly: "Not automated"
             case .notChecked: "Not fully checked"
             }
@@ -98,7 +103,7 @@ extension Report {
                       "- Label affected: \(labels.isEmpty ? "none" : labels)", "- How to fix: \(check.advice)", ""]
             lines += found.map { issue in
                 var text = "- \(subject(issue))"
-                if let id = issue.identifier, id != issue.element { text += ", identifier \(code(id))" }
+                text += identifier(issue)
                 text += ": \(places(issue))"
                 return text + (issue.isNearMiss ? ", near miss" : "")
             }
@@ -113,6 +118,11 @@ extension Report {
         let points = issue.frames.map { "x \(Int($0.x)), y \(Int($0.y)), \(Int($0.width)) × \(Int($0.height))" }
         return "\(issue.count) unnamed \(issue.count == 1 ? "element" : "elements")"
             + (points.isEmpty ? "" : " at \(points.joined(separator: "; ")) points")
+    }
+
+    private func identifier(_ issue: Issue) -> String {
+        guard let id = issue.identifier, id != issue.element else { return "" }
+        return ", identifier \(code(id))"
     }
 
     private func places(_ issue: Issue) -> String {

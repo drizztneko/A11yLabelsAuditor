@@ -36,9 +36,70 @@ public struct Finding: Codable, Hashable, Sendable {
         self.measuredContrast = measuredContrast
     }
 
-    /// Apple reports low contrast, but the screenshot shows enough. A person has to look: it never fails the test.
-    public var isDoubtful: Bool {
-        check == .contrast && (measuredContrast ?? 0) >= 4.5
+    /// Why Apple's result may be wrong or cannot be acted on. A person has to look: it never fails the test.
+    public enum Doubt: String, CaseIterable, Sendable {
+        /// The screenshot shows enough contrast.
+        case enoughContrast
+        /// The name is an amount, such as "-$238.05" or "0.00mi", which is clear when read aloud.
+        case amount
+        /// Text that Apple's audit saw somewhere on the screen, without saying where.
+        case noLocation
+
+        /// Each check has at most one kind of doubt.
+        var check: Check {
+            switch self {
+            case .enoughContrast: .contrast
+            case .amount: .elementDescription
+            case .noLocation: .elementDetection
+            }
+        }
+
+        var explanation: String {
+            switch self {
+            case .enoughContrast:
+                "Apple’s audit reports low contrast, but the screenshot shows at least 4.5:1. "
+                    + "Text in two colors, several texts in one element or a gradient can hide a real problem."
+            case .amount:
+                "Apple’s audit says that the name is not readable, but it is an amount. "
+                    + "Check that it is clear what the amount is when VoiceOver reads it."
+            case .noLocation:
+                "Apple’s audit sees text that VoiceOver may miss, without saying where. It is common on maps. "
+                    + "Go through the screen with VoiceOver and check that it reads all the text that matters."
+            }
+        }
+    }
+
+    public var doubt: Doubt? {
+        switch check {
+        case .contrast where (measuredContrast ?? 0) >= 4.5: .enoughContrast
+        // Apple's wording. If it ever changes, these count as clear failures, which is the safe side.
+        case .elementDescription where summary.localizedCaseInsensitiveContains("not human-readable") && isAmount: .amount
+        case .elementDetection where element == nil && identifier == nil && frame == nil: .noLocation
+        default: nil
+        }
+    }
+
+    public var isDoubtful: Bool { doubt != nil }
+
+    /// Only well-known units: any other text after a number may be an internal code, such as "48213ab", and still fails.
+    private static let units: Set<String> = [
+        "%", "‰", "°", "°C", "°F", "mm", "cm", "m", "km", "in", "ft", "yd", "mi", "m/s", "km/h", "mph", "kn",
+        "mg", "g", "kg", "oz", "lb", "ml", "mL", "cl", "l", "L", "ms", "s", "sec", "min", "h", "hr",
+        "m²", "km²", "m³", "kW", "kWh", "Wh", "Hz", "kHz", "MHz", "GHz", "kJ", "cal", "kcal",
+        "KB", "kB", "MB", "GB", "TB", "bpm", "dB", "hPa", "мм", "см", "м", "км", "км/ч", "г", "кг", "م", "كم", "كغ",
+    ]
+
+    /// A number with a currency symbol or a known unit. A bare number is not enough: it may be an internal code.
+    private var isAmount: Bool {
+        guard let element else { return false }
+        let number = /[-+−]?\p{Nd}+(?:[.,٫٬'’\u{00A0}\u{202F}]\p{Nd}+)*/
+        let text = element.trimmingCharacters(in: .whitespaces)
+        guard let match = text.firstMatch(of: number) else { return false }
+        let before = text[..<match.range.lowerBound].trimmingCharacters(in: .whitespaces)
+        let after = text[match.range.upperBound...].trimmingCharacters(in: .whitespaces)
+        let hasCurrency = before.contains { $0.isCurrencySymbol } || after.contains { $0.isCurrencySymbol }
+        return before.allSatisfy { $0.isCurrencySymbol || "-+−".contains($0) }
+            && (hasCurrency ? after.allSatisfy(\.isCurrencySymbol) : Self.units.contains(after))
     }
 
     /// Apple reports contrast just below the threshold with its own wording. If that wording ever changes,
@@ -295,6 +356,25 @@ public struct Report: Codable, Sendable {
             relevant.isSubset(of: Set($0.map(\.configuration)))
         }
         return complete ? .noIssuesDetected : .notChecked
+    }
+
+    /// Shown at the top of the reports, because the test can pass despite it and one of these texts can be a serious problem.
+    var voiceOverWarning: String? {
+        let found = doubtful.filter { $0.check == Finding.Doubt.noLocation.check }
+        guard !found.isEmpty else { return nil }
+        var screens: [String] = []
+        for screen in found.flatMap(\.screens) where !screens.contains(screen) { screens.append(screen) }
+        let count = found.elementCount
+        return "Apple’s audit found \(count) \(count == 1 ? "text" : "texts") that VoiceOver may not read, but it does not say which or where. "
+            + "That is the only reason why this does not fail the test: there is nothing to point at. It can still be a serious problem. "
+            + "Before declaring VoiceOver or Voice Control, turn VoiceOver on, go through these screens and check that it reads all the text: "
+            + screens.joined(separator: " · ") + "."
+    }
+
+    /// Whether some results that count for this label were left out because of a floating bar.
+    func hasCoveredResults(for label: NutritionLabel) -> Bool {
+        let checks = label.checks.intersection([.contrast, .textClipped])
+        return screens.contains { ($0.coveredByBar ?? 0) > 0 && !$0.configuration.checks.isDisjoint(with: checks) }
     }
 
     /// Claimed labels that the audit contradicts.

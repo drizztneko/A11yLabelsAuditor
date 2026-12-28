@@ -24,6 +24,9 @@ public struct Baseline: Codable, Sendable {
         public var identifier: String?
         public var failures: Int
         public var nearMisses: Int
+        /// Doubtful results in the same place when it was recorded. They are not accepted issues: they only tell
+        /// later whether one of the accepted issues has become doubtful.
+        public var doubtful: Int?
 
         var total: Int { failures + nearMisses }
     }
@@ -31,8 +34,6 @@ public struct Baseline: Codable, Sendable {
     /// Where it was recorded. Results can change with the device, iOS version and language.
     public var device: String
     public var issues: [Entry]
-    /// `nil` if it was recorded before doubtful results were told apart, when they were accepted as issues.
-    public private(set) var version: Int? = 2
 
     public init(device: String, issues: [Entry]) {
         self.device = device; self.issues = issues
@@ -44,6 +45,12 @@ public struct Baseline: Codable, Sendable {
         for occurrence in report.occurrences {
             let place = occurrence.place.withoutNumbers
             entries[place, default: Entry(place)].add(occurrence)
+        }
+        for occurrence in report.doubtfulOccurrences {
+            let place = occurrence.place.withoutNumbers
+            guard var entry = entries[place] else { continue }
+            entry.doubtful = (entry.doubtful ?? 0) + 1
+            entries[place] = entry
         }
         self.init(device: report.device, issues: entries.values.sorted { $0.sortKey.lexicographicallyPrecedes($1.sortKey) })
     }
@@ -103,16 +110,19 @@ extension Report {
             }
         }
         var accepted = counts(baseline.issues)
-        if baseline.version == nil {
-            // What was accepted there and is now doubtful must not leave room for a real issue, nor look fixed.
-            for occurrence in doubtfulOccurrences {
-                let place = occurrence.place.withoutNumbers
-                guard let old = accepted[place], old.total > 0 else { continue }
+        // What was accepted there and is now doubtful must not leave room for a real issue, nor look fixed.
+        var recorded = baseline.issues.reduce(into: [Occurrence.Place: Int]()) { $0[$1.place, default: 0] += $1.doubtful ?? 0 }
+        for occurrence in doubtfulOccurrences {
+            let place = occurrence.place.withoutNumbers
+            guard let old = accepted[place], old.total > 0 else { continue }
+            if let count = recorded[place], count > 0 {
+                recorded[place] = count - 1 // Already doubtful when it was recorded.
+            } else {
                 accepted[place] = (max(0, old.failures - (occurrence.isNearMiss ? 0 : 1)), old.total - 1)
             }
         }
-        let current = counts(Baseline(recording: self).issues)
         let before = accepted
+        let current = counts(Baseline(recording: self).issues)
         let isNew = { (occurrence: Occurrence) in
             let place = occurrence.place.withoutNumbers
             guard let now = current[place], let known = before[place] else { return true }

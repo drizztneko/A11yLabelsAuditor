@@ -109,7 +109,7 @@ private let screenFrame = Rect(x: 0, y: 0, width: 400, height: 800)
 }
 
 @Test func barsAtBothEndsDoNotCoverTheMiddle() {
-    let bars = Rect.floatingBars(buttons: [20.0, 320].flatMap { x in [60.0, 740].map { Rect(x: x, y: $0, width: 60, height: 40) } }, screen: screenFrame)
+    let bars = Rect.floatingBars(buttons: [20.0, 170, 320].flatMap { x in [60.0, 740].map { Rect(x: x, y: $0, width: 60, height: 40) } }, screen: screenFrame)
     #expect(bars == [Rect(x: 0, y: 0, width: 400, height: 100), Rect(x: 0, y: 740, width: 400, height: 60)])
 }
 
@@ -130,13 +130,12 @@ private let screenFrame = Rect(x: 0, y: 0, width: 400, height: 800)
 /// A baseline as it was written before doubtful results existed.
 private func oldBaseline(_ report: Report) throws -> Baseline {
     var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(Baseline(recording: report))) as? [String: Any])
-    json["version"] = nil
+    json["issues"] = (json["issues"] as? [[String: Any]])?.map { $0.filter { $0.key != "doubtful" } }
     return try JSONDecoder().decode(Baseline.self, from: JSONSerialization.data(withJSONObject: json))
 }
 
 @Test func anOldBaselineDoesNotHideARealIssueBehindADoubtfulOne() throws {
     let old = try oldBaseline(report([contrast("Save", measured: nil)]))
-    #expect(old.version == nil)
     var doubtful = report([contrast("Save", measured: 12)])
     doubtful.baseline = old; doubtful.mode = .baseline
     #expect(doubtful.outcome == .passed)
@@ -154,4 +153,29 @@ private func oldBaseline(_ report: Report) throws -> Baseline {
     result.baseline = Baseline(recording: result); result.mode = .baseline
     #expect(result.outcome == .passed)
     #expect(result.comparison?.needsRecording == false)
+}
+
+@Test func anAcceptedIssueThatBecomesDoubtfulLeavesNoRoom() {
+    // Recorded while the content moved, so it could not be measured.
+    let baseline = Baseline(recording: report([contrast("Save", measured: nil)]))
+    var later = report([contrast("Save", measured: 12), contrast("Save", measured: 2)])
+    later.baseline = baseline; later.mode = .baseline
+    #expect(later.outcome == .failed)
+    var onlyDoubtful = report([contrast("Save", measured: 12)])
+    onlyDoubtful.baseline = baseline; onlyDoubtful.mode = .baseline
+    #expect(onlyDoubtful.outcome == .passed)
+    #expect(onlyDoubtful.comparison?.fixed.isEmpty == true)
+}
+
+@Test func buttonsInOppositeCornersDoNotCoverWhatIsBetweenThem() {
+    let corners = [20.0, 320].map { Rect(x: $0, y: 740, width: 60, height: 40) }
+    #expect(Rect.floatingBars(buttons: corners, screen: screenFrame) == corners)
+}
+
+@Test func labelsSayWhenResultsWereLeftOut() {
+    var result = report([])
+    result.screens[0].coveredByBar = 5 // Light mode: contrast.
+    #expect(result.markdown().contains("| Sufficient Contrast | No issues detected, some results left out |"))
+    #expect(result.markdown().contains("| Larger Text | No issues detected |"))
+    #expect(result.html().contains("No issues detected, some results left out"))
 }

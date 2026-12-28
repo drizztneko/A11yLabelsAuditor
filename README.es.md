@@ -49,7 +49,7 @@ final class AccessibilityLabelTests: XCTestCase {
 - No se tienen en cuenta el contraste de los emojis ni el contenido que queda detrás de una barra de pestañas flotante, porque la auditoría de Apple da resultados engañosos en esos casos. Para cubrir el contenido oculto, desplaza la pantalla y vuelve a llamar a `check`.
 - Si tu app dibuja su propia barra flotante, indica sus botones y tampoco se tendrán en cuenta el contraste ni el texto cortado que queden detrás. El informe dice cuántos resultados se dejan fuera: `LabelAudit(app: app, name: "Mi app", floatingBar: [app.buttons["Inicio"], app.buttons["Ajustes"]])`.
 - El resumen separa los fallos claros de los casi aprobados (*near misses*): contraste justo por debajo de lo que acepta la auditoría de Apple. Ambos hacen fallar el test.
-- A veces la auditoría de Apple avisa de poco contraste donde hay suficiente, por ejemplo en algunos botones de cristal. Si la captura muestra al menos 4,5:1, el resultado va a una lista aparte, «to review», con un recuadro discontinuo. No hace fallar el test, pero la etiqueta tampoco aparece como limpia: tiene que mirarlo una persona. Cuenta la parte más clara del elemento, así que ahí pueden acabar problemas reales en filas con varios textos, textos de dos colores y degradados.
+- A veces la auditoría de Apple avisa de poco contraste donde hay suficiente, por ejemplo en algunos botones de cristal. Si la captura muestra al menos 4,5:1, el resultado va a una lista aparte, «to review», con un recuadro discontinuo. No hace fallar el test, pero la etiqueta tampoco aparece como limpia: tiene que mirarlo una persona. Cuenta la parte más clara del elemento, así que ahí pueden acabar problemas reales en filas con varios textos, textos de dos colores y degradados. A la misma lista van las cantidades, como `-$238.05`, que la auditoría considera ilegibles, y los textos de los que avisa sin decir dónde están, como en los mapas.
 - El informe avisa si dos pantallas se ven iguales o si una tiene otra barra de navegación según la configuración: suele indicar que un paso no llegó a donde debía. Es habitual en apps que se reabren donde las dejaste.
 - Pon a cada auditoría un nombre propio: los archivos del informe se llaman como ella, y un nombre repetido hace fallar el test.
 - `ignore` descarta falsos positivos conocidos: `ignore: { $0.check == .contrast && $0.element == "Logo" }`.
@@ -94,7 +94,7 @@ Con `.none`, el informe Markdown indica `NOT ENFORCED` cuando hay fallos, para q
 | Dark Interface | Pantallas que siguen claras en modo oscuro |
 | Differentiate Without Color Alone, Reduced Motion, Captions, Audio Descriptions | Ninguna: solo revisión manual |
 
-La mayoría de las comprobaciones usan `performAccessibilityAudit`, de Apple. La del modo oscuro y la correspondencia con las etiquetas son la interpretación que hace este proyecto de los criterios de Apple. También se avisa de las zonas táctiles pequeñas, pero no cuentan en contra de ninguna etiqueta.
+La mayoría de las comprobaciones usan `performAccessibilityAudit`, de Apple. La del modo oscuro y la correspondencia con las etiquetas son la interpretación que hace este proyecto de los criterios de Apple. También se avisa de las zonas táctiles pequeñas, pero no cuentan en contra de ninguna etiqueta. La detección de elementos no suele indicar dónde está el problema, así que pide una revisión en vez de hacer fallar el test: recorre esas pantallas con VoiceOver.
 
 ## CI: prepara antes el simulador
 
