@@ -13,7 +13,19 @@ public final class LabelAudit {
     private let ignore: (Finding) -> Bool
     private var darkModeVerified = false
     /// Which audit wrote each file, to catch two audits that would overwrite each other.
-    private static var writers: [String: String] = [:]
+    private static var writers: [String: Writer] = [:]
+
+    private struct Writer {
+        weak var audit: LabelAudit?
+        weak var testCase: XCTestCase?
+        let testName: String
+
+        /// The same audit can finish again, and a test can be repeated.
+        @MainActor
+        func conflicts(with audit: LabelAudit, in testCase: XCTestCase) -> Bool {
+            self.audit !== audit && (testName != testCase.name || self.testCase === testCase)
+        }
+    }
 
     /// - Parameters:
     ///   - claiming: Labels you declare in App Store Connect. `finish` fails the test if the audit contradicts one.
@@ -111,11 +123,10 @@ public final class LabelAudit {
             ("a11y-labels.html", "public.html", Data(report.html().utf8)),
             ("a11y-labels.json", "public.json", try encoder.encode(report)),
         ]
-        let writer = "\(testCase.name) \(report.app)"
-        guard Self.writers[report.fileName, default: writer] == writer else {
+        if let writer = Self.writers[report.fileName], writer.conflicts(with: self, in: testCase) {
             throw LabelAuditError.duplicateName(report.app)
         }
-        Self.writers[report.fileName] = writer
+        Self.writers[report.fileName] = Writer(audit: self, testCase: testCase, testName: testCase.name)
         let output = environment["A11Y_LABELS_OUTPUT"].map { URL(filePath: $0) }
         for (name, type, data) in files {
             let attachment = XCTAttachment(data: data, uniformTypeIdentifier: type)

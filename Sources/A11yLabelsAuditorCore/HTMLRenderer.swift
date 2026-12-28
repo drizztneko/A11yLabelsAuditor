@@ -29,6 +29,7 @@ extension Report {
         let issues = issues
         let screenCount = anchors.count
         let audited = "\(screenCount) \(screenCount == 1 ? "screen" : "screens") audited"
+            + (incompleteScreens.isEmpty ? "" : ", \(incompleteScreens.count) not in every configuration")
         guard screenCount > 0 else {
             return "<section class=summary><h2>Summary</h2><p class=lead>No screen was audited.</p></section>"
         }

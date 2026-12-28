@@ -44,6 +44,7 @@ final class AccessibilityLabelTests: XCTestCase {
 - `claiming` lists the labels you declare. The test **always fails if the audit contradicts one**.
 - Contrast of emoji and content behind a floating tab bar are left out, because Apple's audit measures them misleadingly. Scroll and `check` again to cover hidden content.
 - The summary separates clear failures from near misses, which are contrast just below what Apple's audit accepts. Both make the test fail.
+- Give each audit its own name: the report files are named after it, and a repeated name fails the test.
 - `ignore` drops known false positives: `ignore: { $0.check == .contrast && $0.element == "Logo" }`.
 - The reports are attached to the test result: HTML for people, Markdown for coding agents and JSON for other tools. To also write them to a folder from a simulator, set `TEST_RUNNER_A11Y_LABELS_OUTPUT=/some/folder` when calling `xcodebuild`.
 
@@ -66,6 +67,8 @@ try audit.finish(in: self, enforcing: .new(baseline: "main-baseline.json"))
 ```
 
 Record it once on a simulator with `TEST_RUNNER_A11Y_LABELS_RECORD=1`, review the file and commit it next to the test. Remove entries as you fix them. An issue is new if it appears on another screen, in another configuration or on more elements than recorded. Numbers in element names are ignored, so counters do not look like new issues. A baseline never excuses a claimed label.
+
+What it cannot see: if one element is fixed and another appears in the same place, and only a number tells them apart or neither has a name, it counts as the same issue. It is still listed under "Known issues" with its position.
 
 With `.none`, the Markdown report says `NOT ENFORCED` when there are issues, so that a passing test is not mistaken for a clean result.
 

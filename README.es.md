@@ -44,6 +44,7 @@ final class AccessibilityLabelTests: XCTestCase {
 - `claiming` son las etiquetas que declaras. El test **siempre falla si la auditoría contradice alguna**.
 - No se tienen en cuenta el contraste de los emojis ni el contenido que queda detrás de una barra de pestañas flotante, porque la auditoría de Apple da resultados engañosos en esos casos. Para cubrir el contenido oculto, desplaza la pantalla y vuelve a llamar a `check`.
 - El resumen separa los fallos claros de los casi aprobados (*near misses*): contraste justo por debajo de lo que acepta la auditoría de Apple. Ambos hacen fallar el test.
+- Pon a cada auditoría un nombre propio: los archivos del informe se llaman como ella, y un nombre repetido hace fallar el test.
 - `ignore` descarta falsos positivos conocidos: `ignore: { $0.check == .contrast && $0.element == "Logo" }`.
 - Los informes se adjuntan al resultado del test: HTML para personas, Markdown para agentes de código y JSON para otras herramientas. Para guardarlos también en una carpeta desde un simulador, define `TEST_RUNNER_A11Y_LABELS_OUTPUT=/una/carpeta` al llamar a `xcodebuild`.
 
@@ -66,6 +67,8 @@ try audit.finish(in: self, enforcing: .new(baseline: "main-baseline.json"))
 ```
 
 Grábala una vez en un simulador con `TEST_RUNNER_A11Y_LABELS_RECORD=1`, revisa el archivo y súbelo junto al test. Quita las entradas a medida que las arregles. Un fallo es nuevo si aparece en otra pantalla, en otra configuración o en más elementos de los grabados. Los números de los textos se ignoran, para que un contador no parezca un fallo nuevo. La lista nunca justifica una etiqueta declarada.
+
+Lo que no puede ver: si se arregla un elemento y aparece otro en el mismo lugar, y solo se distinguen por un número o ninguno tiene nombre, cuenta como el mismo fallo. Sigue apareciendo en "Known issues" con su posición.
 
 Con `.none`, el informe Markdown indica `NOT ENFORCED` cuando hay fallos, para que un test que pasa no se confunda con un resultado limpio.
 

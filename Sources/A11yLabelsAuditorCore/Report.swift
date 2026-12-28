@@ -109,7 +109,7 @@ public struct Issue: Sendable {
     public var identifier: String?
     /// How many elements it covers: more than one if several on a screen cannot be told apart by name.
     public var count: Int
-    /// Position of each of them on `screens[0]`, when known.
+    /// Position of each of them, when known, on the screen where most were found.
     public var frames: [Rect]
     /// Screens where it was seen, in audit order.
     public var screens: [String]
@@ -201,14 +201,18 @@ public struct Report: Codable, Sendable {
         }
         return order.compactMap { groups[$0] }.map { group in
             let first = group[0].place
-            let perPlace = Dictionary(grouping: group, by: \.place)
+            // Several elements on a screen can share a name or have none: describe the place with the most.
+            var perPlace: [Occurrence.Place: [Occurrence]] = [:]
+            for occurrence in group { perPlace[occurrence.place, default: []].append(occurrence) }
+            let count = perPlace.values.map(\.count).max() ?? 0
+            let fullest = group.first { perPlace[$0.place]?.count == count }.flatMap { perPlace[$0.place] } ?? group
             var screens: [String] = [], configurations: [Configuration] = []
             for place in group.map(\.place) {
                 if !screens.contains(place.screen) { screens.append(place.screen) }
                 if !configurations.contains(place.configuration) { configurations.append(place.configuration) }
             }
             return Issue(task: first.task, check: first.check, element: first.element, identifier: first.identifier,
-                         count: perPlace.values.map(\.count).max() ?? 1, frames: (perPlace[first] ?? []).compactMap(\.frame),
+                         count: count, frames: fullest.compactMap(\.frame),
                          screens: screens, configurations: configurations, isNearMiss: group.allSatisfy(\.isNearMiss))
         }
     }

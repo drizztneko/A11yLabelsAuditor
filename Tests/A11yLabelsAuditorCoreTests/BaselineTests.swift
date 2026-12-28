@@ -86,7 +86,7 @@ private func contrast(_ element: String?, near: Bool = false) -> Finding {
 @Test func htmlSummaryShowsWhatIsNew() {
     let baseline = Baseline(recording: report([contrast("A")]))
     let html = report([contrast("A"), contrast("B")], baseline: baseline).html()
-    #expect(html.contains("2 issues, 1 new since the baseline."))
+    #expect(html.contains("2 issues, 1 new since the baseline. 1 screen audited, 1 not in every configuration."))
     #expect(html.contains("<strong class=new>1 new</strong>"))
 }
 
@@ -174,4 +174,11 @@ private func unnamed(_ x: Double) -> Finding {
     a.app = "日本語"
     b.app = "設定"
     #expect(a.fileName != b.fileName)
+}
+
+@Test func positionsComeFromTheScreenWithMostElements() {
+    var result = report([])
+    result.screens = [screen("Home", [unnamed(1)]), screen("Home", .dark, [unnamed(1), unnamed(50)])]
+    #expect(result.issues.map(\.count) == [2])
+    #expect(result.issues.map(\.frames.count) == [2])
 }

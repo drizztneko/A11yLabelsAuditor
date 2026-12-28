@@ -114,13 +114,13 @@ func onlyEmojiContrastIsMisleading(element: String, expected: Bool) {
     let names = try #require(html.range(of: Check.elementDescription.problem))
     let small = try #require(html.range(of: Check.hitRegion.problem))
     #expect(names.lowerBound < small.lowerBound)
-    #expect(html.contains("3 issues. 3 screens audited."))
+    #expect(html.contains("3 issues. 3 screens audited, 3 not in every configuration."))
     #expect(html.contains("<a href=\"#screen-2\">Detail</a> · <a href=\"#screen-3\">More</a>"))
     #expect(html.contains("<section id=\"screen-2\">"))
 }
 
 @Test func cleanSummaryDoesNotClaimSupport() {
-    #expect(report([screen(.standard)]).html().contains("No issues detected. 1 screen audited."))
+    #expect(report([screen(.standard)]).html().contains("No issues detected. 1 screen audited, 1 not in every configuration."))
 }
 
 @Test func summaryExamplesPreferNamesWithWords() {

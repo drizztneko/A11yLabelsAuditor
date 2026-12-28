@@ -40,6 +40,7 @@ final class AccessibilityLabelTests: XCTestCase {
 
 - **Every step starts from a fresh launch.** `task` relaunches the app in light mode, dark mode and with large text.
 - **Wait for something unique to the screen before each `check`.** With large text it may be off screen, so choose something near the top.
+- **Give each audit its own name.** A repeated name fails the test, because the reports would overwrite each other.
 - **Scroll and `check` again** to cover content below the fold. Give each position its own name.
 - **Prefer accessibility identifiers** to visible text, which changes with the language. Adding identifiers does not change the app for its users.
 - **Do not touch production data.** Prefer sample data behind a launch argument inside `#if DEBUG`, with no network. If a real backend is unavoidable, ask a person for a dedicated test account and only read data.
