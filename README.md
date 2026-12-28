@@ -97,6 +97,8 @@ On a new simulator, a UI test can ask for dark mode and get no visible change (s
 Scripts/prepare-simulator.sh <device id>
 ```
 
+Apple's audit can also time out on a slow runner. A11yLabelsAuditor tries three times on each screen and then stops with an error that says so. It never counts a screen that could not be audited as clean.
+
 ## Development
 
 ```sh

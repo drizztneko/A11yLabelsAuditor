@@ -189,17 +189,23 @@ public final class LabelAudit {
     }
 
     private func check(screen: String, task: String, configuration: Configuration) throws {
-        let image = XCUIScreen.main.screenshot().image
+        var image = UIImage()
         var findings: [Finding] = []
         let types = XCUIAccessibilityAuditType(configuration.checks.compactMap(\.auditType))
         func runAudit() throws {
             findings = []
+            image = XCUIScreen.main.screenshot().image // Taken again on a retry, to match the findings.
             try app.performAccessibilityAudit(for: types) { issue in
                 if let finding = Finding(issue) { findings.append(finding) }
                 return true // Recorded in the report instead of failing the test here.
             }
         }
-        do { try runAudit() } catch { try runAudit() } // Audits can time out on a busy machine.
+        do {
+            // Audits can time out on a busy machine, such as a shared CI runner. Give it time to recover.
+            try retrying(waits: [2, 10], runAudit)
+        } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 {
+            throw LabelAuditError.auditTimedOut(screen: screen)
+        }
         removeMisleading(&findings)
         if configuration.checks.contains(.brightInDarkMode), let brightness = image.meanBrightness, brightness > 0.5 {
             findings.append(Finding(
@@ -220,12 +226,16 @@ public enum LabelAuditError: Error, CustomStringConvertible {
     case darkModeNotApplied
     case baselineNotFound(String)
     case duplicateName(String)
+    case auditTimedOut(screen: String)
 
     public var description: String {
         switch self {
         case .darkModeNotApplied:
             "The device did not switch to dark mode, so the dark results would be meaningless. "
                 + "Prepare the simulator before testing: Scripts/prepare-simulator.sh <device id>"
+        case .auditTimedOut(let screen):
+            "Apple's audit did not finish on \"\(screen)\" after three attempts. This says nothing about the app: "
+                + "the device is probably too busy. Run the test again, with fewer things running at once."
         case .duplicateName(let name):
             "Another audit already uses the name \"\(name)\" or one that gives the same file name. Give each audit its own."
         case .baselineNotFound(let path):
