@@ -94,7 +94,7 @@ Con `.none`, el informe Markdown indica `NOT ENFORCED` cuando hay fallos, para q
 | Dark Interface | Pantallas que siguen claras en modo oscuro |
 | Differentiate Without Color Alone, Reduced Motion, Captions, Audio Descriptions | Ninguna: solo revisión manual |
 
-La mayoría de las comprobaciones usan `performAccessibilityAudit`, de Apple. La del modo oscuro y la correspondencia con las etiquetas son la interpretación que hace este proyecto de los criterios de Apple. También se avisa de las zonas táctiles pequeñas, pero no cuentan en contra de ninguna etiqueta.
+La mayoría de las comprobaciones usan `performAccessibilityAudit`, de Apple. La del modo oscuro y la correspondencia con las etiquetas son la interpretación que hace este proyecto de los criterios de Apple. También se avisa de las zonas táctiles pequeñas, pero no cuentan en contra de ninguna etiqueta. La detección de elementos no suele indicar dónde está el problema, así que pide una revisión en vez de hacer fallar el test: recorre esas pantallas con VoiceOver.
 
 ## CI: prepara antes el simulador
 

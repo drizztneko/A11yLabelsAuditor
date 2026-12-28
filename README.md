@@ -94,7 +94,7 @@ With `.none`, the Markdown report says `NOT ENFORCED` when there are issues, so 
 | Dark Interface | Screens that stay bright in dark mode |
 | Differentiate Without Color Alone, Reduced Motion, Captions, Audio Descriptions | None: manual review only |
 
-Most checks use Apple's `performAccessibilityAudit`. The dark mode check and the mapping to labels are this project's interpretation of Apple's criteria. Small hit regions are reported too, but do not count against any label.
+Most checks use Apple's `performAccessibilityAudit`. The dark mode check and the mapping to labels are this project's interpretation of Apple's criteria. Small hit regions are reported too, but do not count against any label. Element detection usually gives no location, so it asks for a review instead of failing the test: go through those screens with VoiceOver.
 
 ## CI: prepare the simulator first
 

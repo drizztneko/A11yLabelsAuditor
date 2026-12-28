@@ -20,7 +20,7 @@ func amountsAreClearWhenReadAloud(element: String) {
 }
 
 @Test(arguments: ["banknote.fill", "plus.forwardslash.minus", "iphone.gen3.radiowaves.left.and.right", "48213", "IMG_2031", "btn2x",
-                  "4 items", "3.circle", "0x1F", "12-34", "$", "", "id 5 km"])
+                  "4 items", "48213ab", "12btn", "1a", "2x", "3x", "5 KM/H", "3.circle", "0x1F", "12-34", "$", "", "id 5 km"])
 func otherUnreadableNamesStillFail(element: String) {
     #expect(name(element).doubt == nil)
     #expect(report([name(element)]).outcome == .failed)
@@ -54,6 +54,9 @@ func otherUnreadableNamesStillFail(element: String) {
     #expect(html.contains("3 to review."))
     #expect(html.contains("(to review: it is an amount)"))
     #expect(!markdown.contains("4.5:1"))
+    var amount = name("0.00mi")
+    amount.identifier = "distance"
+    #expect(report([amount]).markdown().contains("- `0.00mi`, identifier `distance`: Home (Light)"))
     let onlyDoubts = report([text, name("0.00mi")], claimed: [.voiceOver])
     #expect(onlyDoubts.outcome == .passed)
     #expect(onlyDoubts.status(for: .voiceOver) == .needsReview)

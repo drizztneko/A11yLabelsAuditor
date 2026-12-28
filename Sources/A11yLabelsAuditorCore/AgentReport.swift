@@ -9,7 +9,7 @@ extension Report {
             lines.append("- The baseline was recorded on \(inline(baseline.device)). A different device or iOS version can change the results.")
         }
         if comparison?.needsRecording == true {
-            lines.append("- The baseline was recorded with an earlier version and accepts results that are now under \"To review\". A person should review it and record it again.")
+            lines.append("- The baseline was recorded with an earlier version and accepts results that are now under \"To review\". Known issues in the same place can show as new because of it. A person should review it and record it again.")
         }
         if !coveredByBar.isEmpty {
             lines.append("- Not checked: contrast and cut-off text behind a floating bar. Scroll and check again. Results left out: \(coveredByBar.map(inline).joined(separator: " · ")).")
@@ -34,7 +34,7 @@ extension Report {
                 let found = doubtful.filter { $0.check == doubt.check }
                 guard !found.isEmpty else { continue }
                 lines += ["", "\(doubt.explanation)", ""] + found.map { issue in
-                    "- \(subject(issue)): \(places(issue))" + (issue.measuredContrast.map { String(format: ", measured %.1f:1", $0) } ?? "")
+                    "- \(subject(issue))\(identifier(issue)): \(places(issue))" + (issue.measuredContrast.map { String(format: ", measured %.1f:1", $0) } ?? "")
                 }
             }
         }
@@ -100,7 +100,7 @@ extension Report {
                       "- Label affected: \(labels.isEmpty ? "none" : labels)", "- How to fix: \(check.advice)", ""]
             lines += found.map { issue in
                 var text = "- \(subject(issue))"
-                if let id = issue.identifier, id != issue.element { text += ", identifier \(code(id))" }
+                text += identifier(issue)
                 text += ": \(places(issue))"
                 return text + (issue.isNearMiss ? ", near miss" : "")
             }
@@ -115,6 +115,11 @@ extension Report {
         let points = issue.frames.map { "x \(Int($0.x)), y \(Int($0.y)), \(Int($0.width)) × \(Int($0.height))" }
         return "\(issue.count) unnamed \(issue.count == 1 ? "element" : "elements")"
             + (points.isEmpty ? "" : " at \(points.joined(separator: "; ")) points")
+    }
+
+    private func identifier(_ issue: Issue) -> String {
+        guard let id = issue.identifier, id != issue.element else { return "" }
+        return ", identifier \(code(id))"
     }
 
     private func places(_ issue: Issue) -> String {

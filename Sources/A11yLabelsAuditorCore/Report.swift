@@ -81,7 +81,15 @@ public struct Finding: Codable, Hashable, Sendable {
 
     public var isDoubtful: Bool { doubt != nil }
 
-    /// A number with a currency symbol or a short unit. A bare number is not enough: it may be an internal code.
+    /// Only well-known units: any other text after a number may be an internal code, such as "48213ab", and still fails.
+    private static let units: Set<String> = [
+        "%", "‰", "°", "°C", "°F", "K", "mm", "cm", "m", "km", "in", "ft", "yd", "mi", "m/s", "km/h", "mph", "kn",
+        "mg", "g", "kg", "t", "oz", "lb", "ml", "mL", "cl", "l", "L", "ms", "s", "sec", "min", "h", "hr",
+        "m²", "km²", "m³", "W", "kW", "kWh", "Wh", "V", "A", "Hz", "kHz", "MHz", "GHz", "J", "kJ", "cal", "kcal",
+        "B", "KB", "kB", "MB", "GB", "TB", "bpm", "dB", "hPa", "мм", "см", "м", "км", "км/ч", "г", "кг", "م", "كم", "كغ",
+    ]
+
+    /// A number with a currency symbol or a known unit. A bare number is not enough: it may be an internal code.
     private var isAmount: Bool {
         guard let element else { return false }
         let number = /[-+−]?\p{Nd}+(?:[.,٫٬'’\u{00A0}\u{202F}]\p{Nd}+)*/
@@ -91,7 +99,7 @@ public struct Finding: Codable, Hashable, Sendable {
         let after = text[match.range.upperBound...].trimmingCharacters(in: .whitespaces)
         let hasCurrency = before.contains { $0.isCurrencySymbol } || after.contains { $0.isCurrencySymbol }
         return before.allSatisfy { $0.isCurrencySymbol || "-+−".contains($0) }
-            && (hasCurrency ? after.allSatisfy(\.isCurrencySymbol) : after.wholeMatch(of: /[%°‰]|°?\p{L}{1,3}(?:\/\p{L}{1,3})?/) != nil)
+            && (hasCurrency ? after.allSatisfy(\.isCurrencySymbol) : Self.units.contains(after))
     }
 
     /// Apple reports contrast just below the threshold with its own wording. If that wording ever changes,
