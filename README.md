@@ -6,6 +6,8 @@ Find out which [Accessibility Nutrition Labels](https://developer.apple.com/help
 
 A11yLabelsAuditor walks through your app's common tasks in a UI test, audits every screen in light mode, dark mode and with large text, and produces a self-contained HTML report organised by App Store label. It opens with a summary of what to fix first. See [an example report](docs/example-report.html) (download it to open it) and [the same report for coding agents](docs/example-report.md).
 
+![Sample report. First, a summary of six kinds of problem to fix. Then, a card for each App Store label with its result. Last, screenshots in light mode, dark mode and large text with each problem outlined and numbered.](docs/report.gif)
+
 > Automated checks can find problems. They cannot prove that an app supports a label, so the report never says that it does. It tells you what to verify by hand.
 
 ## Installation
@@ -15,6 +17,8 @@ In Xcode, choose **File > Add Package Dependencies**, enter the URL below and ad
 ```
 https://github.com/drizztneko/A11yLabelsAuditor
 ```
+
+Use the rule **Up to Next Minor Version** from `0.1.0`. Before 1.0, a minor version can change how it is used; the [release notes](https://github.com/drizztneko/A11yLabelsAuditor/releases) say what.
 
 ## Usage
 
@@ -97,6 +101,8 @@ On a new simulator, a UI test can ask for dark mode and get no visible change (s
 Scripts/prepare-simulator.sh <device id>
 ```
 
+Apple's audit can also time out on a slow runner. A11yLabelsAuditor tries three times on each screen and then stops with an error that says so. It never counts a screen that could not be audited as clean.
+
 ## Development
 
 ```sh
@@ -106,6 +112,10 @@ xcodebuild test -project Demo/Demo.xcodeproj -scheme Demo -destination 'id=<devi
 ```
 
 The demo app has a variant with planted accessibility bugs and a corrected one. The tests check that the first is caught and that the second comes out clean.
+
+## Feedback
+
+This is an early version, tried on few apps. If it reports something that is not a problem, misses one or is hard to add to your app, please [open an issue](https://github.com/drizztneko/A11yLabelsAuditor/issues/new/choose), in English or Spanish.
 
 ## License
 

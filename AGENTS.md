@@ -8,7 +8,7 @@ An app without UI tests needs a UI test target. Create one just for the audit:
 
 1. Read how the app starts, signs in and navigates. List its **common tasks**: what people download the app to do, plus sign-in and onboarding. Ask a person to confirm the list if it is not obvious.
 2. Add a UI test target, for example `AppA11yTests`, and a **separate scheme** for it. The audit takes minutes, so it should not slow down the usual tests.
-3. Add the package `https://github.com/drizztneko/A11yLabelsAuditor` and link it **only to that target**, never to the app. Pin it to a revision or version.
+3. Add the package `https://github.com/drizztneko/A11yLabelsAuditor` and link it **only to that target**, never to the app. Use the rule "Up to Next Minor Version" from the latest release.
 4. Write one test per area of the app:
 
 ```swift
@@ -83,7 +83,7 @@ Then read `/tmp/a11y/a11y-labels-<audit name>.md`. There is one per audit.
 | `FAILED` | Issues that are not allowed, or a claimed label has issues | Fix the issues under "New issues", or under "Issues" if there is no baseline, and run it again. A contradicted claim also covers "Known issues": fix them, or ask a person to withdraw the claim |
 | `BASELINE RECORDED` | This run accepted every issue and compared nothing | Run it again without `TEST_RUNNER_A11Y_LABELS_RECORD` |
 | `NOT ENFORCED` | There are issues, but the audit uses `.none` | Do not report it as OK. List the issues and say that nothing enforces them |
-| No report | The test stopped before finishing | Read the `xcodebuild` output. This is a failure, not a pass |
+| No report | The test stopped before finishing | Read the `xcodebuild` output. This is a failure, not a pass. If it says that Apple's audit did not finish, the device was probably too busy: run it again once. If it fails again on the same screen, stop and tell a person |
 
 ## Fix what it finds
 
@@ -98,5 +98,5 @@ Then read `/tmp/a11y/a11y-labels-<audit name>.md`. There is one per audit.
 ## Work on this repository
 
 - `swift test` covers the label mapping, the baseline and the reports. The demo app covers the audit itself: see "Development" in the README.
-- `docs/example-report.html` and `docs/example-report.md` come from the demo's broken variant. Update them when the reports change.
+- `docs/example-report.html` and `docs/example-report.md` come from the demo's broken variant. Update them, and `docs/report.gif`, when the reports change.
 - Keep `README.md` and `README.es.md` in step.
