@@ -36,9 +36,62 @@ public struct Finding: Codable, Hashable, Sendable {
         self.measuredContrast = measuredContrast
     }
 
-    /// Apple reports low contrast, but the screenshot shows enough. A person has to look: it never fails the test.
-    public var isDoubtful: Bool {
-        check == .contrast && (measuredContrast ?? 0) >= 4.5
+    /// Why Apple's result may be wrong or cannot be acted on. A person has to look: it never fails the test.
+    public enum Doubt: String, CaseIterable, Sendable {
+        /// The screenshot shows enough contrast.
+        case enoughContrast
+        /// The name is an amount, such as "-$238.05" or "0.00mi", which is clear when read aloud.
+        case amount
+        /// Text that Apple's audit saw somewhere on the screen, without saying where.
+        case noLocation
+
+        /// Each check has at most one kind of doubt.
+        var check: Check {
+            switch self {
+            case .enoughContrast: .contrast
+            case .amount: .elementDescription
+            case .noLocation: .elementDetection
+            }
+        }
+
+        var explanation: String {
+            switch self {
+            case .enoughContrast:
+                "Apple’s audit reports low contrast, but the screenshot shows at least 4.5:1. "
+                    + "Text in two colors, several texts in one element or a gradient can hide a real problem."
+            case .amount:
+                "Apple’s audit says that the name is not readable, but it is an amount. "
+                    + "Check that it is clear what the amount is when VoiceOver reads it."
+            case .noLocation:
+                "Apple’s audit sees text that VoiceOver may miss, without saying where. It is common on maps. "
+                    + "Go through the screen with VoiceOver and check that it reads all the text that matters."
+            }
+        }
+    }
+
+    public var doubt: Doubt? {
+        switch check {
+        case .contrast where (measuredContrast ?? 0) >= 4.5: .enoughContrast
+        // Apple's wording. If it ever changes, these count as clear failures, which is the safe side.
+        case .elementDescription where summary.localizedCaseInsensitiveContains("not human-readable") && isAmount: .amount
+        case .elementDetection where element == nil && identifier == nil && frame == nil: .noLocation
+        default: nil
+        }
+    }
+
+    public var isDoubtful: Bool { doubt != nil }
+
+    /// A number with a currency symbol or a short unit. A bare number is not enough: it may be an internal code.
+    private var isAmount: Bool {
+        guard let element else { return false }
+        let number = /[-+−]?\p{Nd}+(?:[.,٫٬'’\u{00A0}\u{202F}]\p{Nd}+)*/
+        let text = element.trimmingCharacters(in: .whitespaces)
+        guard let match = text.firstMatch(of: number) else { return false }
+        let before = text[..<match.range.lowerBound].trimmingCharacters(in: .whitespaces)
+        let after = text[match.range.upperBound...].trimmingCharacters(in: .whitespaces)
+        let hasCurrency = before.contains { $0.isCurrencySymbol } || after.contains { $0.isCurrencySymbol }
+        return before.allSatisfy { $0.isCurrencySymbol || "-+−".contains($0) }
+            && (hasCurrency ? after.allSatisfy(\.isCurrencySymbol) : after.wholeMatch(of: /[%°‰]|°?\p{L}{1,3}(?:\/\p{L}{1,3})?/) != nil)
     }
 
     /// Apple reports contrast just below the threshold with its own wording. If that wording ever changes,

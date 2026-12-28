@@ -29,11 +29,13 @@ extension Report {
             lines += section("Issues", issues, empty: "None detected.")
         }
         if !doubtful.isEmpty {
-            lines += ["", "## To review", "",
-                      "Apple’s audit reports low contrast here, but the screenshot shows at least 4.5:1. These do not fail the test. "
-                          + "A person has to look at each one: text in two colors, several texts in one element or a gradient can hide a real problem.", ""]
-            lines += doubtful.map { issue in
-                "- \(subject(issue)): \(places(issue))" + (issue.measuredContrast.map { String(format: ", measured %.1f:1", $0) } ?? "")
+            lines += ["", "## To review", "", "Results that may be wrong. They do not fail the test. A person has to look at each one."]
+            for doubt in Finding.Doubt.allCases {
+                let found = doubtful.filter { $0.check == doubt.check }
+                guard !found.isEmpty else { continue }
+                lines += ["", "\(doubt.explanation)", ""] + found.map { issue in
+                    "- \(subject(issue)): \(places(issue))" + (issue.measuredContrast.map { String(format: ", measured %.1f:1", $0) } ?? "")
+                }
             }
         }
         lines += ["", "## Labels", "", "No automated result proves support for a label. Each one needs its manual check, done by a person.", "",

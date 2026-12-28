@@ -65,10 +65,14 @@ extension Report {
     }
 
     private var reviewNote: String {
-        let count = doubtful.elementCount
-        guard count > 0 else { return "" }
-        return "<p><strong>\(count) to review.</strong> Apple’s audit reports low contrast, but the screenshot shows at least 4.5:1. "
-            + "They do not fail the test. Look at the dashed boxes: text in two colors, several texts in one element or a gradient can hide a real problem.</p>"
+        let doubtful = doubtful
+        guard !doubtful.isEmpty else { return "" }
+        let items = Finding.Doubt.allCases.compactMap { doubt -> String? in
+            let count = doubtful.filter { $0.check == doubt.check }.elementCount
+            return count == 0 ? nil : "<li><strong>\(count) \(esc(doubt.check.title)):</strong> \(esc(doubt.explanation))</li>"
+        }.joined()
+        return "<p><strong>\(doubtful.elementCount) to review.</strong> These results may be wrong. They do not fail the test, "
+            + "but a person has to look at them. Those with a known position have a dashed box on the screenshots.</p><ul>\(items)</ul>"
     }
 
     private func newText(_ count: Int) -> String {
@@ -115,7 +119,12 @@ extension Report {
         }
         let items = result.findings.map { finding in
             let labels = NutritionLabel.allCases.filter(finding.check.labels.contains).map(\.title)
-            let doubt = finding.isDoubtful ? finding.measuredContrast.map { String(format: " (to review: the screenshot shows %.1f:1)", $0) } : nil
+            let doubt: String? = switch finding.doubt {
+            case .enoughContrast: String(format: " (to review: the screenshot shows %.1f:1)", finding.measuredContrast ?? 0)
+            case .amount: " (to review: it is an amount)"
+            case .noLocation: " (to review: no location)"
+            case nil: nil
+            }
             return "<li><strong>\(esc(finding.summary))</strong>\(doubt ?? "")"
                 + (finding.element.map { "<br><code>\(esc($0))</code>" } ?? "")
                 + "<br><span class=muted>\(esc(finding.check.title)) → "
