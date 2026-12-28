@@ -31,6 +31,8 @@ public struct Baseline: Codable, Sendable {
     /// Where it was recorded. Results can change with the device, iOS version and language.
     public var device: String
     public var issues: [Entry]
+    /// `nil` if it was recorded before doubtful results were told apart, when they were accepted as issues.
+    public private(set) var version: Int? = 2
 
     public init(device: String, issues: [Entry]) {
         self.device = device; self.issues = issues
@@ -73,6 +75,8 @@ public struct BaselineComparison: Sendable {
     public var known: [Issue]
     /// In the baseline but found fewer times or not at all. Update them so that they cannot come back unnoticed.
     public var fixed: [Baseline.Entry]
+    /// The baseline accepts results that are now doubtful: record it again.
+    public var needsRecording: Bool
 }
 
 extension Occurrence.Place {
@@ -98,17 +102,27 @@ extension Report {
                 result[entry.place] = (old.failures + entry.failures, old.total + entry.total)
             }
         }
-        let accepted = counts(baseline.issues)
+        var accepted = counts(baseline.issues)
+        if baseline.version == nil {
+            // What was accepted there and is now doubtful must not leave room for a real issue, nor look fixed.
+            for occurrence in doubtfulOccurrences {
+                let place = occurrence.place.withoutNumbers
+                guard let old = accepted[place], old.total > 0 else { continue }
+                accepted[place] = (max(0, old.failures - (occurrence.isNearMiss ? 0 : 1)), old.total - 1)
+            }
+        }
         let current = counts(Baseline(recording: self).issues)
+        let before = accepted
         let isNew = { (occurrence: Occurrence) in
             let place = occurrence.place.withoutNumbers
-            guard let now = current[place], let before = accepted[place] else { return true }
-            return now.failures > before.failures || now.total > before.total
+            guard let now = current[place], let known = before[place] else { return true }
+            return now.failures > known.failures || now.total > known.total
         }
         return BaselineComparison(
             new: Report.issues(from: occurrences.filter(isNew)),
             known: Report.issues(from: occurrences.filter { !isNew($0) }),
-            fixed: baseline.issues.filter { (current[$0.place]?.total ?? 0) < (accepted[$0.place]?.total ?? 0) })
+            fixed: baseline.issues.filter { (current[$0.place]?.total ?? 0) < (before[$0.place]?.total ?? 0) },
+            needsRecording: before.contains { $0.value.total < (counts(baseline.issues)[$0.key]?.total ?? 0) })
     }
 
     /// Issues that make the test fail, apart from contradicted claims.

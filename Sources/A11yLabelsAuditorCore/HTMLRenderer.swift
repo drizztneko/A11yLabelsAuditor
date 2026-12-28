@@ -20,7 +20,7 @@ extension Report {
         <p class=muted>\(esc(device)) · \(date.formatted(.iso8601))</p>
         <p class=note>Automated checks can find problems, but they cannot prove that an app supports a label. \
         Complete the manual check on each card before declaring support in App Store Connect.</p>
-        \(warnings.map { "<p class=note><strong>Check the screenshots:</strong> \(esc($0))</p>" }.joined())\(summary(anchors))<h2>By label</h2><div class=cards>\(cards)</div>\(sections)</main></body></html>
+        \(coveredByBar.isEmpty ? "" : "<p class=note><strong>Not checked:</strong> contrast and cut-off text behind a floating bar. Scroll and check again. Results left out: \(esc(coveredByBar.joined(separator: " · "))).</p>")\(warnings.map { "<p class=note><strong>Check the screenshots:</strong> \(esc($0))</p>" }.joined())\(summary(anchors))<h2>By label</h2><div class=cards>\(cards)</div>\(sections)</main></body></html>
         """
     }
 
@@ -68,7 +68,7 @@ extension Report {
         let count = doubtful.elementCount
         guard count > 0 else { return "" }
         return "<p><strong>\(count) to review.</strong> Apple’s audit reports low contrast, but the screenshot shows at least 4.5:1. "
-            + "They do not fail the test. Look at the dashed boxes: text in two colors, for example, can hide a real problem.</p>"
+            + "They do not fail the test. Look at the dashed boxes: text in two colors, several texts in one element or a gradient can hide a real problem.</p>"
     }
 
     private func newText(_ count: Int) -> String {

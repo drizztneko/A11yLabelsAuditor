@@ -47,9 +47,9 @@ final class AccessibilityLabelTests: XCTestCase {
 - The steps run once per configuration, each time from a fresh launch.
 - `claiming` lists the labels you declare. The test **always fails if the audit contradicts one**.
 - Contrast of emoji and content behind a floating tab bar are left out, because Apple's audit measures them misleadingly. Scroll and `check` again to cover hidden content.
-- If your app draws its own floating bar, pass its buttons and the content behind it is left out too: `LabelAudit(app: app, name: "My app", floatingBar: [app.buttons["Home"], app.buttons["Settings"]])`.
+- If your app draws its own floating bar, pass its buttons and contrast and cut-off text behind it are left out too. The report says how many results that hides: `LabelAudit(app: app, name: "My app", floatingBar: [app.buttons["Home"], app.buttons["Settings"]])`.
 - The summary separates clear failures from near misses, which are contrast just below what Apple's audit accepts. Both make the test fail.
-- Apple's audit sometimes reports low contrast where there is enough, such as on some glass buttons. If the screenshot shows at least 4.5:1, the result goes to a separate "to review" list with a dashed box. It does not fail the test, but the label is not shown as clean either: a person has to look.
+- Apple's audit sometimes reports low contrast where there is enough, such as on some glass buttons. If the screenshot shows at least 4.5:1, the result goes to a separate "to review" list with a dashed box. It does not fail the test, but the label is not shown as clean either: a person has to look. The clearest part of the element is what counts, so rows with several texts, text in two colors and gradients can end up there with a real problem.
 - The report warns when two screens look the same or a screen has a different navigation bar in each configuration, which usually means that a step did not get where it should. Apps that reopen where you left them are a common cause.
 - Give each audit its own name: the report files are named after it, and a repeated name fails the test.
 - `ignore` drops known false positives: `ignore: { $0.check == .contrast && $0.element == "Logo" }`.

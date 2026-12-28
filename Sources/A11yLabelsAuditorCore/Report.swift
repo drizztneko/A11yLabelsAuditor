@@ -89,11 +89,14 @@ public struct ScreenResult: Codable, Sendable {
     public var configuration: Configuration
     public var findings: [Finding]
     public var screenshotJPEG: Data?
+    /// Contrast and cut-off text results left out because a floating bar covers the element.
+    public var coveredByBar: Int?
     /// Screen size in points, used to place findings on the screenshot.
     public var width, height: Double
 
     public init(task: String, screen: String, configuration: Configuration, findings: [Finding],
-                screenshotJPEG: Data? = nil, width: Double, height: Double) {
+                screenshotJPEG: Data? = nil, coveredByBar: Int? = nil, width: Double, height: Double) {
+        self.coveredByBar = coveredByBar
         self.task = task; self.screen = screen; self.configuration = configuration
         self.findings = findings; self.screenshotJPEG = screenshotJPEG
         self.width = width; self.height = height
@@ -112,6 +115,7 @@ struct Occurrence {
     var place: Place
     var frame: Rect?
     var isNearMiss: Bool
+    var measuredContrast: Double?
 }
 
 /// One problem to fix, however many screens and configurations it was seen in.
@@ -129,6 +133,8 @@ public struct Issue: Sendable {
     public var configurations: [Configuration]
     /// True only if it was never seen as a clear failure.
     public var isNearMiss: Bool
+    /// The lowest contrast measured on the screenshots, for contrast issues.
+    public var measuredContrast: Double?
 }
 
 extension [Issue] {
@@ -199,7 +205,8 @@ public struct Report: Codable, Sendable {
                 if let frame = finding.frame, let index = result.firstIndex(where: { $0.place == place && $0.frame == frame }) {
                     result[index].isNearMiss = result[index].isNearMiss && finding.isNearMiss
                 } else {
-                    result.append(Occurrence(place: place, frame: finding.frame, isNearMiss: finding.isNearMiss))
+                    result.append(Occurrence(place: place, frame: finding.frame, isNearMiss: finding.isNearMiss,
+                                             measuredContrast: finding.measuredContrast))
                 }
             }
             return result
@@ -210,7 +217,17 @@ public struct Report: Codable, Sendable {
     public var issues: [Issue] { Report.issues(from: occurrences) }
 
     /// Results that Apple's audit reports and the screenshot contradicts. They are not in `issues`.
-    public var doubtful: [Issue] { Report.issues(from: occurrences(where: \.isDoubtful)) }
+    public var doubtful: [Issue] { Report.issues(from: doubtfulOccurrences) }
+
+    var doubtfulOccurrences: [Occurrence] { occurrences(where: \.isDoubtful) }
+
+    /// Such as "Home (Light): 3", for every screen with results left out because of a floating bar.
+    var coveredByBar: [String] {
+        screens.compactMap { screen in
+            guard let count = screen.coveredByBar, count > 0 else { return nil }
+            return "\(screen.screen) (\(screen.configuration.title)): \(count)"
+        }
+    }
 
     static func issues(from occurrences: [Occurrence]) -> [Issue] {
         var order: [[String?]] = []
@@ -237,7 +254,8 @@ public struct Report: Codable, Sendable {
             }
             return Issue(task: first.task, check: first.check, element: first.element, identifier: first.identifier,
                          count: count, frames: fullest.compactMap(\.frame),
-                         screens: screens, configurations: configurations, isNearMiss: group.allSatisfy(\.isNearMiss))
+                         screens: screens, configurations: configurations, isNearMiss: group.allSatisfy(\.isNearMiss),
+                         measuredContrast: group.compactMap(\.measuredContrast).min())
         }
     }
 

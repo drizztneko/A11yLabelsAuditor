@@ -24,11 +24,13 @@ private func contrast(_ element: String, measured: Double?) -> Finding {
 
 @Test func measuresTextAgainstItsBackground() throws {
     let black = try #require(area(text: 0, 500, on: 255).contrast)
-    #expect(black > 19 && black <= 21.1)
+    #expect(black > 20.9 && black < 21.1)
     let white = try #require(area(text: 255, 500, on: 0).contrast)
-    #expect(white > 17) // Backgrounds are grouped in steps of 8 levels.
+    #expect(white > 20.9)
     let gray = try #require(area(text: 0xAA, 500, on: 255).contrast)
-    #expect(gray > 2.1 && gray < 2.5)
+    #expect(gray > 2.31 && gray < 2.33)
+    let almost = try #require(area(text: 255, 500, on: 0x77).contrast)
+    #expect(almost > 4.4 && almost < 4.5) // 4.48:1, not enough.
 }
 
 @Test func fewPixelsAreNoise() throws {
@@ -46,7 +48,7 @@ private func contrast(_ element: String, measured: Double?) -> Finding {
     let mixed = try #require(pixels.contrast)
     #expect(mixed > 2.5 && mixed < 3.2)
     // A faint light edge, as around a button, does not count as text.
-    var button = area(text: 0, 500, on: 0xE4)
+    var button = area(text: 0, 500, on: 0xF0)
     button.rgba.replaceSubrange(4_000..<6_000, with: area(text: 255, 500, on: 255, 500).rgba)
     #expect(try #require(button.contrast) > 15)
 }
@@ -85,9 +87,71 @@ private func contrast(_ element: String, measured: Double?) -> Finding {
 @Test func warningsReachBothReportsAndSurviveJSON() throws {
     var result = report([])
     result.warnings = ["\"Feeds\" and \"<Article>\" look the same in Dark."]
-    #expect(result.markdown().contains("- Check the screenshots: \"Feeds\" and"))
+    #expect(result.markdown().contains("- Check the screenshots: `\"Feeds\" and"))
     #expect(result.html().contains("&lt;Article&gt;"))
     #expect(result.outcome == .passed)
     let copy = try JSONDecoder().decode(Report.self, from: JSONEncoder().encode(result))
     #expect(copy.warnings == result.warnings)
+}
+
+@Test func contentThatMovedIsNotMeasured() {
+    let before = area(text: 0, 500, on: 255)
+    #expect(before.isSame(as: before))
+    #expect(!before.isSame(as: area(text: 0, 900, on: 255)))
+    #expect(!before.isSame(as: area(text: 0, 500, on: 255, 9_000)))
+}
+
+private let screenFrame = Rect(x: 0, y: 0, width: 400, height: 800)
+
+@Test func aFloatingBarCoversItsRowUpToTheEdge() {
+    let tabs = [20.0, 120, 220, 320].map { Rect(x: $0, y: 740, width: 60, height: 40) }
+    #expect(Rect.floatingBars(buttons: tabs, screen: screenFrame) == [Rect(x: 0, y: 740, width: 400, height: 60)])
+}
+
+@Test func barsAtBothEndsDoNotCoverTheMiddle() {
+    let bars = Rect.floatingBars(buttons: [20.0, 320].flatMap { x in [60.0, 740].map { Rect(x: x, y: $0, width: 60, height: 40) } }, screen: screenFrame)
+    #expect(bars == [Rect(x: 0, y: 0, width: 400, height: 100), Rect(x: 0, y: 740, width: 400, height: 60)])
+}
+
+@Test func aLoneFloatingButtonCoversOnlyItself() {
+    let button = Rect(x: 320, y: 720, width: 60, height: 60)
+    #expect(Rect.floatingBars(buttons: [button], screen: screenFrame) == [button])
+    #expect(Rect.floatingBars(buttons: [], screen: screenFrame).isEmpty)
+}
+
+@Test func resultsBehindABarAreCountedInBothReports() {
+    var result = report([])
+    result.screens[0].coveredByBar = 3
+    #expect(result.markdown().contains("Results left out: Home (Light): 3."))
+    #expect(result.html().contains("Results left out: Home (Light): 3."))
+    #expect(!report([]).html().contains("Results left out"))
+}
+
+/// A baseline as it was written before doubtful results existed.
+private func oldBaseline(_ report: Report) throws -> Baseline {
+    var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(Baseline(recording: report))) as? [String: Any])
+    json["version"] = nil
+    return try JSONDecoder().decode(Baseline.self, from: JSONSerialization.data(withJSONObject: json))
+}
+
+@Test func anOldBaselineDoesNotHideARealIssueBehindADoubtfulOne() throws {
+    let old = try oldBaseline(report([contrast("Save", measured: nil)]))
+    #expect(old.version == nil)
+    var doubtful = report([contrast("Save", measured: 12)])
+    doubtful.baseline = old; doubtful.mode = .baseline
+    #expect(doubtful.outcome == .passed)
+    #expect(doubtful.comparison?.fixed.isEmpty == true)
+    #expect(doubtful.comparison?.needsRecording == true)
+    #expect(doubtful.markdown().contains("record it again"))
+    var real = report([contrast("Save", measured: 12), contrast("Save", measured: 2)])
+    real.screens[0].findings[1].frame = Rect(x: 0, y: 0, width: 50, height: 20)
+    real.baseline = old; real.mode = .baseline
+    #expect(real.outcome == .failed)
+}
+
+@Test func aNewBaselineKeepsWhatItAccepts() {
+    var result = report([contrast("Save", measured: 12), contrast("Save", measured: 2)])
+    result.baseline = Baseline(recording: result); result.mode = .baseline
+    #expect(result.outcome == .passed)
+    #expect(result.comparison?.needsRecording == false)
 }

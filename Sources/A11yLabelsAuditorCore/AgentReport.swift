@@ -8,7 +8,13 @@ extension Report {
         if let baseline, baseline.device != device {
             lines.append("- The baseline was recorded on \(inline(baseline.device)). A different device or iOS version can change the results.")
         }
-        lines += warnings.map { "- Check the screenshots: \(inline($0))" }
+        if comparison?.needsRecording == true {
+            lines.append("- The baseline was recorded with an earlier version and accepts results that are now under \"To review\". A person should review it and record it again.")
+        }
+        if !coveredByBar.isEmpty {
+            lines.append("- Not checked: contrast and cut-off text behind a floating bar. Scroll and check again. Results left out: \(coveredByBar.map(inline).joined(separator: " · ")).")
+        }
+        lines += warnings.map { "- Check the screenshots: \(code($0))" }
         for label in contradictedClaims {
             lines.append("- \(label.title) is claimed, but the audit found issues that contradict it.")
         }
@@ -25,8 +31,10 @@ extension Report {
         if !doubtful.isEmpty {
             lines += ["", "## To review", "",
                       "Apple’s audit reports low contrast here, but the screenshot shows at least 4.5:1. These do not fail the test. "
-                          + "A person has to look at each one: text in two colors, for example, can hide a real problem.", ""]
-            lines += doubtful.map { "- \(subject($0)): \(places($0))" }
+                          + "A person has to look at each one: text in two colors, several texts in one element or a gradient can hide a real problem.", ""]
+            lines += doubtful.map { issue in
+                "- \(subject(issue)): \(places(issue))" + (issue.measuredContrast.map { String(format: ", measured %.1f:1", $0) } ?? "")
+            }
         }
         lines += ["", "## Labels", "", "No automated result proves support for a label. Each one needs its manual check, done by a person.", "",
                   "| Label | Automated result | Manual check |", "|---|---|---|"]

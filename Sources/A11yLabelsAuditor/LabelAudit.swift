@@ -31,8 +31,8 @@ public final class LabelAudit {
 
     /// - Parameters:
     ///   - claiming: Labels you declare in App Store Connect. `finish` fails the test if the audit contradicts one.
-    ///   - floatingBar: The buttons of a tab bar or toolbar of your own that floats over the content. The system tab bar
-    ///     needs nothing. What is seen through it is not audited: scroll and check again.
+    ///   - floatingBar: The buttons of your own bars that float over the content. The system tab bar needs nothing.
+    ///     Contrast and cut-off text behind them are left out, and the report says how many: scroll and check again.
     ///   - ignore: Return `true` to drop a known false positive.
     public init(
         app: XCUIApplication = XCUIApplication(),
@@ -182,27 +182,31 @@ public final class LabelAudit {
 
     /// Drops results that say nothing about the app: contrast of emoji, and content seen through the floating
     /// tab bar, which is measured blended with it. Scroll and check again to audit that content.
-    private func removeMisleading(_ findings: inout [Finding]) {
+    /// - Returns: How many results were left out because of a bar.
+    private func removeMisleading(_ findings: inout [Finding]) -> Int {
         findings.removeAll(where: \.isEmojiContrast)
-        var bars: [(area: CGRect, names: Set<String>)] = []
-        let tabBar = app.tabBars.firstMatch
+        var areas: [Rect] = []
+        var names: Set<String> = []
         // A bar covered by a sheet still exists, but nothing on the sheet is seen through it.
+        let tabBar = app.tabBars.firstMatch
         if tabBar.exists {
             let tabs = tabBar.buttons.allElementsBoundByIndex
-            if tabs.contains(where: \.isHittable) { bars.append((tabBar.frame, Set(tabs.map(\.label)))) }
+            if tabs.contains(where: \.isHittable) {
+                areas.append(Rect(tabBar.frame))
+                names.formUnion(tabs.map(\.label))
+            }
         }
         let own = floatingBar.filter { $0.exists && $0.isHittable }
-        if let first = own.first {
-            let screen = app.frame
-            var area = own.dropFirst().reduce(first.frame) { $0.union($1.frame) }
-            // Content also fades between the bar and the nearest edge of the screen.
-            area = area.union(CGRect(x: screen.minX, y: area.midY > screen.midY ? screen.maxY : screen.minY, width: screen.width, height: 0))
-            bars.append((area, Set(own.map(\.label))))
+        if !own.isEmpty {
+            areas += Rect.floatingBars(buttons: own.map { Rect($0.frame) }, screen: Rect(app.frame))
+            names.formUnion(own.map(\.label))
         }
+        let total = findings.count
         findings.removeAll { finding in
             guard finding.check == .contrast || finding.check == .textClipped, let frame = finding.frame else { return false }
-            return bars.contains { frame.intersects(Rect($0.area)) && !$0.names.contains(finding.element ?? "") }
+            return areas.contains(where: frame.intersects) && !names.contains(finding.element ?? "")
         }
+        return total - findings.count
     }
 
     /// What a screen looked like, to notice when a step did not get where its name says.
@@ -249,9 +253,15 @@ public final class LabelAudit {
         } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 {
             throw LabelAuditError.auditTimedOut(screen: screen)
         }
-        removeMisleading(&findings)
-        for index in findings.indices where findings[index].check == .contrast {
-            findings[index].measuredContrast = findings[index].frame.flatMap { image.pixels(in: $0.center)?.contrast }
+        let coveredByBar = removeMisleading(&findings)
+        if findings.contains(where: { $0.check == .contrast }) {
+            let after = XCUIScreen.main.screenshot().image
+            for index in findings.indices where findings[index].check == .contrast {
+                // If it moved during the audit, what is there now may be something else.
+                guard let area = findings[index].frame?.center, let pixels = image.pixels(in: area),
+                      let pixelsAfter = after.pixels(in: area), pixels.isSame(as: pixelsAfter) else { continue }
+                findings[index].measuredContrast = pixels.contrast
+            }
         }
         let bar = app.navigationBars.firstMatch
         warnAboutWrongScreens(Look(
@@ -270,7 +280,7 @@ public final class LabelAudit {
         findings.sort { ($0.frame?.y ?? -1, $0.frame?.x ?? -1, $0.check.rawValue) < ($1.frame?.y ?? -1, $1.frame?.x ?? -1, $1.check.rawValue) }
         report.screens.append(ScreenResult(
             task: task, screen: screen, configuration: configuration, findings: findings,
-            screenshotJPEG: image.reportJPEG, width: image.size.width, height: image.size.height))
+            screenshotJPEG: image.reportJPEG, coveredByBar: coveredByBar, width: image.size.width, height: image.size.height))
     }
 }
 
