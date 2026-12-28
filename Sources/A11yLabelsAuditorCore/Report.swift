@@ -83,10 +83,10 @@ public struct Finding: Codable, Hashable, Sendable {
 
     /// Only well-known units: any other text after a number may be an internal code, such as "48213ab", and still fails.
     private static let units: Set<String> = [
-        "%", "‰", "°", "°C", "°F", "K", "mm", "cm", "m", "km", "in", "ft", "yd", "mi", "m/s", "km/h", "mph", "kn",
-        "mg", "g", "kg", "t", "oz", "lb", "ml", "mL", "cl", "l", "L", "ms", "s", "sec", "min", "h", "hr",
-        "m²", "km²", "m³", "W", "kW", "kWh", "Wh", "V", "A", "Hz", "kHz", "MHz", "GHz", "J", "kJ", "cal", "kcal",
-        "B", "KB", "kB", "MB", "GB", "TB", "bpm", "dB", "hPa", "мм", "см", "м", "км", "км/ч", "г", "кг", "م", "كم", "كغ",
+        "%", "‰", "°", "°C", "°F", "mm", "cm", "m", "km", "in", "ft", "yd", "mi", "m/s", "km/h", "mph", "kn",
+        "mg", "g", "kg", "oz", "lb", "ml", "mL", "cl", "l", "L", "ms", "s", "sec", "min", "h", "hr",
+        "m²", "km²", "m³", "kW", "kWh", "Wh", "Hz", "kHz", "MHz", "GHz", "kJ", "cal", "kcal",
+        "KB", "kB", "MB", "GB", "TB", "bpm", "dB", "hPa", "мм", "см", "м", "км", "км/ч", "г", "кг", "م", "كم", "كغ",
     ]
 
     /// A number with a currency symbol or a known unit. A bare number is not enough: it may be an internal code.
@@ -356,6 +356,19 @@ public struct Report: Codable, Sendable {
             relevant.isSubset(of: Set($0.map(\.configuration)))
         }
         return complete ? .noIssuesDetected : .notChecked
+    }
+
+    /// Shown at the top of the reports, because the test can pass despite it and one of these texts can be a serious problem.
+    var voiceOverWarning: String? {
+        let found = doubtful.filter { $0.check == Finding.Doubt.noLocation.check }
+        guard !found.isEmpty else { return nil }
+        var screens: [String] = []
+        for screen in found.flatMap(\.screens) where !screens.contains(screen) { screens.append(screen) }
+        let count = found.elementCount
+        return "Apple’s audit found \(count) \(count == 1 ? "text" : "texts") that VoiceOver may not read, but it does not say which or where. "
+            + "That is the only reason why this does not fail the test: there is nothing to point at. It can still be a serious problem. "
+            + "Before declaring VoiceOver or Voice Control, turn VoiceOver on, go through these screens and check that it reads all the text: "
+            + screens.joined(separator: " · ") + "."
     }
 
     /// Whether some results that count for this label were left out because of a floating bar.

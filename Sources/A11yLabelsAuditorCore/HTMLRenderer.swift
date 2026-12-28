@@ -20,7 +20,7 @@ extension Report {
         <p class=muted>\(esc(device)) · \(date.formatted(.iso8601))</p>
         <p class=note>Automated checks can find problems, but they cannot prove that an app supports a label. \
         Complete the manual check on each card before declaring support in App Store Connect.</p>
-        \(coveredByBar.isEmpty ? "" : "<p class=note><strong>Not checked:</strong> contrast and cut-off text behind a floating bar. Scroll and check again. Results left out: \(esc(coveredByBar.joined(separator: " · "))).</p>")\(warnings.map { "<p class=note><strong>Check the screenshots:</strong> \(esc($0))</p>" }.joined())\(summary(anchors))<h2>By label</h2><div class=cards>\(cards)</div>\(sections)</main></body></html>
+        \(voiceOverWarning.map { "<p class=\"note alert\"><strong>VoiceOver needs a person.</strong> \(esc($0))</p>" } ?? "")\(coveredByBar.isEmpty ? "" : "<p class=note><strong>Not checked:</strong> contrast and cut-off text behind a floating bar. Scroll and check again. Results left out: \(esc(coveredByBar.joined(separator: " · "))).</p>")\(warnings.map { "<p class=note><strong>Check the screenshots:</strong> \(esc($0))</p>" }.joined())\(summary(anchors))<h2>By label</h2><div class=cards>\(cards)</div>\(sections)</main></body></html>
         """
     }
 
@@ -145,6 +145,7 @@ extension Report {
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.5 system-ui,sans-serif}
     main{max-width:72rem;margin:auto;padding:2.5rem 1.25rem}h1{margin:0;font-size:2rem}h2{margin:3rem 0 0}h3{margin:0;font-size:1rem}
     p{margin:.4rem 0}.muted{color:var(--muted)}.note{max-width:44rem;margin:1.25rem 0}a{color:var(--ok)}
+    .alert{border-left:4px solid var(--bad);padding:.2rem 0 .2rem 1rem}
     .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.75rem}
     .card{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:1rem;font-size:.9rem}
     .status{font-weight:600;color:var(--muted)}.issuesFound .status{color:var(--bad)}.noIssuesDetected .status{color:var(--ok)}

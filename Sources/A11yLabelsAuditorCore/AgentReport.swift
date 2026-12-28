@@ -9,7 +9,10 @@ extension Report {
             lines.append("- The baseline was recorded on \(inline(baseline.device)). A different device or iOS version can change the results.")
         }
         if comparison?.needsRecording == true {
-            lines.append("- The baseline was recorded with an earlier version and accepts results that are now under \"To review\". Known issues in the same place can show as new because of it. A person should review it and record it again.")
+            lines.append("- The baseline accepts results that are now under \"To review\", or that share a place with one. Known issues in the same place can show as new because of it. A person should review it and record it again.")
+        }
+        if let voiceOverWarning {
+            lines.append("- **VoiceOver needs a person:** \(inline(voiceOverWarning))")
         }
         if !coveredByBar.isEmpty {
             lines.append("- Not checked: contrast and cut-off text behind a floating bar. Scroll and check again. Results left out: \(coveredByBar.map(inline).joined(separator: " · ")).")
