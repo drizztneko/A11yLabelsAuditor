@@ -94,6 +94,33 @@ public enum Check: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// The problem in plain words, for the report summary.
+    public var problem: String {
+        switch self {
+        case .contrast: "Text is hard to read against its background"
+        case .elementDetection: "Content may be invisible to assistive technologies"
+        case .hitRegion: "Controls are too small to tap comfortably"
+        case .elementDescription: "Elements have no useful name"
+        case .dynamicType: "Text does not fully follow the user’s text size"
+        case .textClipped: "Text is cut off at large sizes"
+        case .trait: "Elements announce the wrong role or state"
+        case .brightInDarkMode: "Screens stay bright in dark mode"
+        }
+    }
+
+    public var advice: String {
+        switch self {
+        case .contrast: "Aim for a contrast ratio of at least 4.5:1. A color shared by several elements may fix many at once."
+        case .elementDetection: "Expose the content as an accessibility element, or use real text instead of drawn text."
+        case .hitRegion: "Make the tappable area at least 44 × 44 points."
+        case .elementDescription: "Add a short accessibility label that says what the element does."
+        case .dynamicType: "Use text styles such as .body instead of fixed sizes, and avoid limiting the size range."
+        case .textClipped: "Let text wrap and containers grow. Avoid fixed heights and single-line limits."
+        case .trait: "Use standard controls, or set the matching accessibility traits."
+        case .brightInDarkMode: "Use system or asset colors that adapt to dark mode."
+        }
+    }
+
     /// Labels a failure counts against. `hitRegion` is reported but maps to none:
     /// Apple's published criteria do not tie a minimum target size to a label.
     public var labels: Set<NutritionLabel> {

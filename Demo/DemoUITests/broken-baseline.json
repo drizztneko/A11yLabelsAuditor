@@ -1,0 +1,59 @@
+{
+  "device" : "iPhone 17, iOS 26.5",
+  "issues" : [
+    {
+      "check" : "brightInDarkMode",
+      "isNearMiss" : false,
+      "screen" : "Habit list",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "brightInDarkMode",
+      "isNearMiss" : false,
+      "screen" : "New habit",
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "contrast",
+      "element" : "Drink water",
+      "isNearMiss" : false,
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "contrast",
+      "element" : "Go for a walk",
+      "isNearMiss" : false,
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "contrast",
+      "element" : "Read # pages",
+      "isNearMiss" : false,
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "dynamicType",
+      "element" : "Habits",
+      "isNearMiss" : false,
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "elementDescription",
+      "element" : "add",
+      "isNearMiss" : false,
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "hitRegion",
+      "element" : "add",
+      "isNearMiss" : false,
+      "task" : "Add a habit"
+    },
+    {
+      "check" : "textClipped",
+      "element" : "Choose when you want to be reminded.",
+      "isNearMiss" : false,
+      "task" : "Add a habit"
+    }
+  ]
+}

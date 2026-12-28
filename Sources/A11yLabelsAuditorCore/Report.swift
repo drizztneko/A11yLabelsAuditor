@@ -17,12 +17,21 @@ public struct Finding: Codable, Hashable, Sendable {
     public var detail: String
     /// Label or identifier of the affected element, when XCTest can resolve it.
     public var element: String?
+    /// Accessibility identifier, the most reliable way to find the element in code.
+    public var identifier: String?
     /// Element frame in screen points.
     public var frame: Rect?
 
-    public init(check: Check, summary: String, detail: String, element: String? = nil, frame: Rect? = nil) {
+    public init(check: Check, summary: String, detail: String, element: String? = nil,
+                identifier: String? = nil, frame: Rect? = nil) {
         self.check = check; self.summary = summary; self.detail = detail
-        self.element = element; self.frame = frame
+        self.element = element; self.identifier = identifier; self.frame = frame
+    }
+
+    /// Apple reports contrast just below the threshold with its own wording. If that wording ever changes,
+    /// these findings count as clear failures, which is the safe side.
+    public var isNearMiss: Bool {
+        check == .contrast && summary.localizedCaseInsensitiveContains("nearly passed")
     }
 
     /// Text contrast is meaningless for emoji, which bring their own colors.
@@ -78,6 +87,19 @@ public struct ScreenResult: Codable, Sendable {
     }
 }
 
+/// One problem to fix, however many screens and configurations it was seen in.
+public struct Issue: Hashable, Sendable {
+    public var task: String
+    public var check: Check
+    public var element: String?
+    public var identifier: String?
+    /// Screens where it was seen, in audit order.
+    public var screens: [String]
+    public var configurations: [Configuration]
+    /// True only if it was never seen as a clear failure.
+    public var isNearMiss: Bool
+}
+
 /// There is deliberately no "supported" case: automation can only find evidence against a label.
 public enum Status: String, Codable, Sendable {
     case issuesFound
@@ -93,6 +115,10 @@ public struct Report: Codable, Sendable {
     /// Labels the team declares, or plans to declare, in App Store Connect.
     public var claimed: Set<NutritionLabel>
     public var screens: [ScreenResult]
+    /// Issues accepted before this run, if the team keeps a baseline.
+    public var baseline: Baseline?
+    /// `false` if issues are only reported. A contradicted claim is a failure either way.
+    public var isEnforced = true
 
     public init(app: String, device: String, date: Date, claimed: Set<NutritionLabel>, screens: [ScreenResult] = []) {
         self.app = app; self.device = device; self.date = date
@@ -104,13 +130,44 @@ public struct Report: Codable, Sendable {
     }
 
     /// Findings without repeats: the same problem seen in another configuration or scroll position counts once.
-    public func distinctIssueCount(for label: NutritionLabel) -> Int {
-        Set(screens.flatMap { screen in
-            screen.findings.filter { $0.check.labels.contains(label) }.map { finding in
+    public var issues: [Issue] {
+        var order: [[String]] = []
+        var issues: [[String]: Issue] = [:]
+        for screen in screens {
+            for finding in screen.findings {
                 // Without an element, the screen is the only thing that tells two problems apart.
-                [screen.task, finding.check.rawValue, finding.element ?? "screen: \(screen.screen)"]
+                let key = [screen.task, finding.check.rawValue, finding.element ?? "screen: \(screen.screen)"]
+                if issues[key] == nil {
+                    order.append(key)
+                    issues[key] = Issue(task: screen.task, check: finding.check, element: finding.element,
+                                        identifier: finding.identifier, screens: [], configurations: [],
+                                        isNearMiss: true)
+                }
+                if !finding.isNearMiss { issues[key]?.isNearMiss = false }
+                if issues[key]?.screens.contains(screen.screen) == false { issues[key]?.screens.append(screen.screen) }
+                if issues[key]?.configurations.contains(screen.configuration) == false {
+                    issues[key]?.configurations.append(screen.configuration)
+                }
             }
-        }).count
+        }
+        return order.compactMap { issues[$0] }
+    }
+
+    /// Grouped by check: most clear failures first, and within each check, clear failures and widespread issues first.
+    static func ranked(_ issues: [Issue]) -> [(check: Check, issues: [Issue])] {
+        Dictionary(grouping: issues, by: \.check).map { check, found in
+            (check, found.enumerated().sorted { a, b in
+                (a.element.isNearMiss ? 1 : 0, -a.element.screens.count, a.offset)
+                    < (b.element.isNearMiss ? 1 : 0, -b.element.screens.count, b.offset)
+            }.map(\.element))
+        }.sorted { a, b in
+            let (failuresA, failuresB) = (a.1.count { !$0.isNearMiss }, b.1.count { !$0.isNearMiss })
+            return (failuresB, b.1.count, a.0.rawValue) < (failuresA, a.1.count, b.0.rawValue)
+        }
+    }
+
+    public func issues(for label: NutritionLabel) -> [Issue] {
+        issues.filter { $0.check.labels.contains(label) }
     }
 
     public func status(for label: NutritionLabel) -> Status {

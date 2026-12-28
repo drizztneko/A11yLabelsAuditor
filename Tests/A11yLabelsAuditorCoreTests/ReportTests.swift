@@ -79,12 +79,54 @@ func onlyEmojiContrastIsMisleading(element: String, expected: Bool) {
     scrolled.findings = [title, Finding(check: .contrast, summary: "Low", detail: "", element: "Footer")]
     dark.findings.append(title)
     let result = report([light, scrolled, dark, screen(.dark, name: "Detail", .brightInDarkMode)])
-    #expect(result.distinctIssueCount(for: .sufficientContrast) == 2)
-    #expect(result.distinctIssueCount(for: .darkInterface) == 2)
+    #expect(result.issues(for: .sufficientContrast).count == 2)
+    #expect(result.issues(for: .darkInterface).count == 2)
 }
 
 @Test func rectIntersection() {
     let bar = Rect(x: 0, y: 790, width: 400, height: 60)
     #expect(Rect(x: 10, y: 780, width: 20, height: 20).intersects(bar))
     #expect(!Rect(x: 10, y: 700, width: 20, height: 90).intersects(bar))
+}
+
+@Test func nearMissesAreSeparateUntilTheyFailSomewhere() {
+    func finding(_ summary: String, _ element: String) -> Finding {
+        Finding(check: .contrast, summary: summary, detail: "", element: element)
+    }
+    var light = screen(.standard), dark = screen(.dark)
+    light.findings = [finding("Contrast nearly passed", "A"), finding("Contrast nearly passed", "B")]
+    dark.findings = [finding("Contrast failed", "B")]
+    let result = report(claimed: [.sufficientContrast], [light, dark])
+    #expect(result.issues.map(\.isNearMiss) == [true, false])
+    #expect(result.contradictedClaims == [.sufficientContrast])
+    #expect(result.html().contains("1 issue and 1 near miss"))
+
+    light.findings = [finding("Contrast nearly passed", "A")]
+    #expect(report(claimed: [.sufficientContrast], [light]).contradictedClaims == [.sufficientContrast])
+}
+
+@Test func summaryListsMostFailuresFirstAndLinksToScreens() throws {
+    let html = report([
+        screen(.standard, .hitRegion),
+        screen(.standard, name: "Detail", .elementDescription),
+        screen(.standard, name: "More", .elementDescription),
+    ]).html()
+    let names = try #require(html.range(of: Check.elementDescription.problem))
+    let small = try #require(html.range(of: Check.hitRegion.problem))
+    #expect(names.lowerBound < small.lowerBound)
+    #expect(html.contains("3 issues. 3 screens audited."))
+    #expect(html.contains("<a href=\"#screen-2\">Detail</a> · <a href=\"#screen-3\">More</a>"))
+    #expect(html.contains("<section id=\"screen-2\">"))
+}
+
+@Test func cleanSummaryDoesNotClaimSupport() {
+    #expect(report([screen(.standard)]).html().contains("No issues detected. 1 screen audited."))
+}
+
+@Test func summaryExamplesPreferNamesWithWords() {
+    var home = screen(.standard)
+    home.findings = ["👑", "1", "2", "Create group"].map {
+        Finding(check: .hitRegion, summary: "Small", detail: "", element: $0)
+    }
+    #expect(report([home]).html().contains("For example: <code>Create group</code>, <code>👑</code>, <code>1</code> and 1 more"))
 }

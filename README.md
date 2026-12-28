@@ -4,7 +4,7 @@
 
 Find out which [Accessibility Nutrition Labels](https://developer.apple.com/help/app-store-connect/manage-app-accessibility/overview-of-accessibility-nutrition-labels) your iOS app is **not** ready to declare.
 
-A11yLabelsAuditor walks through your app's common tasks in a UI test, audits every screen in light mode, dark mode and with large text, and produces a self-contained HTML report organised by App Store label. See [an example report](docs/example-report.html) (download it to open it).
+A11yLabelsAuditor walks through your app's common tasks in a UI test, audits every screen in light mode, dark mode and with large text, and produces a self-contained HTML report organised by App Store label. It opens with a summary of what to fix first. See [an example report](docs/example-report.html) (download it to open it) and [the same report for coding agents](docs/example-report.md).
 
 > Automated checks can find problems. They cannot prove that an app supports a label, so the report never says that it does. It tells you what to verify by hand.
 
@@ -41,10 +41,37 @@ final class AccessibilityLabelTests: XCTestCase {
 ```
 
 - The steps run once per configuration, each time from a fresh launch.
-- `claiming` lists the labels you declare. The test **fails if the audit contradicts one**, so it can guard them in CI.
+- `claiming` lists the labels you declare. The test **always fails if the audit contradicts one**.
 - Contrast of emoji and content behind a floating tab bar are left out, because Apple's audit measures them misleadingly. Scroll and `check` again to cover hidden content.
+- The summary separates clear failures from near misses, which are contrast just below what Apple's audit accepts. Both make the test fail.
 - `ignore` drops known false positives: `ignore: { $0.check == .contrast && $0.element == "Logo" }`.
-- The HTML and JSON reports are attached to the test result. To also write them to a folder from a simulator, set `TEST_RUNNER_A11Y_LABELS_OUTPUT=/some/folder` when calling `xcodebuild`.
+- The reports are attached to the test result: HTML for people, Markdown for coding agents and JSON for other tools. To also write them to a folder from a simulator, set `TEST_RUNNER_A11Y_LABELS_OUTPUT=/some/folder` when calling `xcodebuild`.
+
+## What makes the test fail
+
+| `finish(in: self, …)` | The test fails if | Use it for |
+|---|---|---|
+| Nothing (`enforcing: .all`) | There is any issue | New or clean apps |
+| `enforcing: .new(baseline: "main-baseline.json")` | There is an issue that is not in the baseline | Apps with existing issues |
+| `enforcing: .none` | A claimed label is contradicted | Reading the report without blocking anything |
+
+There is no maximum number of issues on purpose: a new, serious one could replace another that was fixed without anyone noticing.
+
+### Apps with existing issues
+
+Keep a baseline so that only **new** issues fail the test:
+
+```swift
+try audit.finish(in: self, enforcing: .new(baseline: "main-baseline.json"))
+```
+
+Record it once on a simulator with `TEST_RUNNER_A11Y_LABELS_RECORD=1`, review the file and commit it next to the test. Remove entries as you fix them. Numbers in element names are ignored when comparing, so counters do not look like new issues. A baseline never excuses a claimed label.
+
+With `.none`, the Markdown report says `NOT ENFORCED` when there are issues, so that a passing test is not mistaken for a clean result.
+
+## Coding agents
+
+[AGENTS.md](AGENTS.md) explains how to add the audit to an app, even one without UI tests, run it before each pull request and act on the result. Point your agent to it.
 
 ## What is checked
 
