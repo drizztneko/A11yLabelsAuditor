@@ -83,6 +83,10 @@ func onlyEmojiContrastIsMisleading(element: String, expected: Bool) {
     #expect(result.issues(for: .darkInterface).count == 2)
 }
 
+@Test func rectCenter() {
+    #expect(Rect(x: 60, y: 0, width: 120, height: 60).center == Rect(x: 80, y: 10, width: 80, height: 40))
+}
+
 @Test func rectIntersection() {
     let bar = Rect(x: 0, y: 790, width: 400, height: 60)
     #expect(Rect(x: 10, y: 780, width: 20, height: 20).intersects(bar))

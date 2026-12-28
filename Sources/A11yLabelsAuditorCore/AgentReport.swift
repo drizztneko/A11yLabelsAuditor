@@ -8,6 +8,7 @@ extension Report {
         if let baseline, baseline.device != device {
             lines.append("- The baseline was recorded on \(inline(baseline.device)). A different device or iOS version can change the results.")
         }
+        lines += warnings.map { "- Check the screenshots: \(inline($0))" }
         for label in contradictedClaims {
             lines.append("- \(label.title) is claimed, but the audit found issues that contradict it.")
         }
@@ -21,11 +22,18 @@ extension Report {
         } else {
             lines += section("Issues", issues, empty: "None detected.")
         }
+        if !doubtful.isEmpty {
+            lines += ["", "## To review", "",
+                      "Apple’s audit reports low contrast here, but the screenshot shows at least 4.5:1. These do not fail the test. "
+                          + "A person has to look at each one: text in two colors, for example, can hide a real problem.", ""]
+            lines += doubtful.map { "- \(subject($0)): \(places($0))" }
+        }
         lines += ["", "## Labels", "", "No automated result proves support for a label. Each one needs its manual check, done by a person.", "",
                   "| Label | Automated result | Manual check |", "|---|---|---|"]
         lines += NutritionLabel.allCases.map { label in
             let result = switch status(for: label) {
             case .issuesFound: "Issues found"
+            case .needsReview: "Doubtful results to review"
             case .noIssuesDetected: "No issues detected"
             case .manualReviewOnly: "Not automated"
             case .notChecked: "Not fully checked"
@@ -52,7 +60,8 @@ extension Report {
         let all = issues
         let totals = "\(all.failureCount) clear and \(all.elementCount - all.failureCount) near misses in total."
         let new = comparison?.new.elementCount ?? 0
-        let text = switch outcome {
+        let review = doubtful.elementCount
+        let result = switch outcome {
         case .failed where screens.isEmpty:
             "**Result: FAILED.** No screen was audited."
         case .failed where mode == .baselineMissing:
@@ -66,6 +75,7 @@ extension Report {
         case .baselineRecorded:
             "**Result: BASELINE RECORDED.** \(totals) This run accepted all of them and compared nothing. Run it again without `A11Y_LABELS_RECORD` to get a result."
         }
+        let text = result + (review == 0 ? "" : " Another \(review) to review by a person.")
         let incomplete = incompleteScreens
         guard !incomplete.isEmpty else { return text }
         return text + "\n\n**Incomplete:** not audited in light mode, dark mode and large text: \(incomplete.map(inline).joined(separator: " · "))."
@@ -81,7 +91,7 @@ extension Report {
             lines += found.map { issue in
                 var text = "- \(subject(issue))"
                 if let id = issue.identifier, id != issue.element { text += ", identifier \(code(id))" }
-                text += ": \(issue.screens.map(inline).joined(separator: " · ")) (\(issue.configurations.map(\.title).joined(separator: " · ")))"
+                text += ": \(places(issue))"
                 return text + (issue.isNearMiss ? ", near miss" : "")
             }
             lines.append("")
@@ -95,6 +105,10 @@ extension Report {
         let points = issue.frames.map { "x \(Int($0.x)), y \(Int($0.y)), \(Int($0.width)) × \(Int($0.height))" }
         return "\(issue.count) unnamed \(issue.count == 1 ? "element" : "elements")"
             + (points.isEmpty ? "" : " at \(points.joined(separator: "; ")) points")
+    }
+
+    private func places(_ issue: Issue) -> String {
+        "\(issue.screens.map(inline).joined(separator: " · ")) (\(issue.configurations.map(\.title).joined(separator: " · ")))"
     }
 
     private func inline(_ text: String) -> String {

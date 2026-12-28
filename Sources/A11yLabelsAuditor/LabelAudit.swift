@@ -11,7 +11,9 @@ public final class LabelAudit {
 
     private let configurations: [Configuration]
     private let ignore: (Finding) -> Bool
+    private let floatingBar: [XCUIElement]
     private var darkModeVerified = false
+    private var looks: [Look] = []
     /// Which audit wrote each file, to catch two audits that would overwrite each other.
     private static var writers: [String: Writer] = [:]
 
@@ -29,16 +31,20 @@ public final class LabelAudit {
 
     /// - Parameters:
     ///   - claiming: Labels you declare in App Store Connect. `finish` fails the test if the audit contradicts one.
+    ///   - floatingBar: The buttons of a tab bar or toolbar of your own that floats over the content. The system tab bar
+    ///     needs nothing. What is seen through it is not audited: scroll and check again.
     ///   - ignore: Return `true` to drop a known false positive.
     public init(
         app: XCUIApplication = XCUIApplication(),
         name: String,
         claiming: Set<NutritionLabel> = [],
         configurations: [Configuration] = Configuration.allCases,
+        floatingBar: [XCUIElement] = [],
         ignore: @escaping (Finding) -> Bool = { _ in false }
     ) {
         self.app = app
         self.configurations = configurations
+        self.floatingBar = floatingBar
         self.ignore = ignore
         let device = UIDevice.current
         let model = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? device.model
@@ -178,14 +184,51 @@ public final class LabelAudit {
     /// tab bar, which is measured blended with it. Scroll and check again to audit that content.
     private func removeMisleading(_ findings: inout [Finding]) {
         findings.removeAll(where: \.isEmojiContrast)
+        var bars: [(area: CGRect, names: Set<String>)] = []
         let tabBar = app.tabBars.firstMatch
-        guard tabBar.exists else { return }
-        let bar = Rect(tabBar.frame)
-        let tabs = Set(tabBar.buttons.allElementsBoundByIndex.map(\.label))
+        // A bar covered by a sheet still exists, but nothing on the sheet is seen through it.
+        if tabBar.exists {
+            let tabs = tabBar.buttons.allElementsBoundByIndex
+            if tabs.contains(where: \.isHittable) { bars.append((tabBar.frame, Set(tabs.map(\.label)))) }
+        }
+        let own = floatingBar.filter { $0.exists && $0.isHittable }
+        if let first = own.first {
+            let screen = app.frame
+            var area = own.dropFirst().reduce(first.frame) { $0.union($1.frame) }
+            // Content also fades between the bar and the nearest edge of the screen.
+            area = area.union(CGRect(x: screen.minX, y: area.midY > screen.midY ? screen.maxY : screen.minY, width: screen.width, height: 0))
+            bars.append((area, Set(own.map(\.label))))
+        }
         findings.removeAll { finding in
             guard finding.check == .contrast || finding.check == .textClipped, let frame = finding.frame else { return false }
-            return frame.intersects(bar) && !tabs.contains(finding.element ?? "")
+            return bars.contains { frame.intersects(Rect($0.area)) && !$0.names.contains(finding.element ?? "") }
         }
+    }
+
+    /// What a screen looked like, to notice when a step did not get where its name says.
+    fileprivate struct Look {
+        let key: [String]
+        let screen: String
+        let configuration: Configuration
+        /// Title and buttons of the navigation bar. The title alone can belong to a covered screen.
+        let bar: [String]
+        let pixels: [UInt8]
+    }
+
+    private func warnAboutWrongScreens(_ look: Look) {
+        for other in looks {
+            let text: String
+            if other.configuration == look.configuration, other.key != look.key, look.isSame(as: other) {
+                text = "\"\(other.screen)\" and \"\(look.screen)\" look the same in \(look.configuration.title)."
+            } else if other.key == look.key, other.bar != look.bar {
+                text = "\"\(look.screen)\" has a different navigation bar in \(other.configuration.title) (\(other.bar.joined(separator: ", "))) "
+                    + "and in \(look.configuration.title) (\(look.bar.joined(separator: ", ")))."
+            } else {
+                continue
+            }
+            if !report.warnings.contains(text) { report.warnings.append(text) }
+        }
+        looks.append(look)
     }
 
     private func check(screen: String, task: String, configuration: Configuration) throws {
@@ -207,6 +250,15 @@ public final class LabelAudit {
             throw LabelAuditError.auditTimedOut(screen: screen)
         }
         removeMisleading(&findings)
+        for index in findings.indices where findings[index].check == .contrast {
+            findings[index].measuredContrast = findings[index].frame.flatMap { image.pixels(in: $0.center)?.contrast }
+        }
+        let bar = app.navigationBars.firstMatch
+        warnAboutWrongScreens(Look(
+            key: [task, screen], screen: screen, configuration: configuration,
+            // Without numbers, so that a counter does not look like another screen.
+            bar: bar.exists ? ([bar.identifier] + bar.buttons.allElementsBoundByIndex.map(\.label)).map { $0.filter { !$0.isNumber } } : ["none"],
+            pixels: image.grayPixels(side: 256) ?? []))
         if configuration.checks.contains(.brightInDarkMode), let brightness = image.meanBrightness, brightness > 0.5 {
             findings.append(Finding(
                 check: .brightInDarkMode,
@@ -219,6 +271,16 @@ public final class LabelAudit {
         report.screens.append(ScreenResult(
             task: task, screen: screen, configuration: configuration, findings: findings,
             screenshotJPEG: image.reportJPEG, width: image.size.width, height: image.size.height))
+    }
+}
+
+private extension LabelAudit.Look {
+    /// Ignores the top, where the clock changes.
+    func isSame(as other: Self) -> Bool {
+        guard !pixels.isEmpty, pixels.count == other.pixels.count else { return false }
+        let start = pixels.count / 12
+        let different = zip(pixels[start...], other.pixels[start...]).reduce(0) { $0 + (abs(Int($1.0) - Int($1.1)) > 12 ? 1 : 0) }
+        return Double(different) / Double(pixels.count) < 0.002
     }
 }
 
@@ -290,7 +352,11 @@ private extension Finding {
 private extension UIImage {
     /// Average gray level, from 0 (black) to 1 (white).
     var meanBrightness: Double? {
-        let side = 64
+        grayPixels(side: 64).map { Double($0.reduce(0) { $0 + Int($1) }) / Double($0.count * 255) }
+    }
+
+    /// The image squeezed into a square of gray levels.
+    func grayPixels(side: Int) -> [UInt8]? {
         var pixels = [UInt8](repeating: 0, count: side * side)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard let cgImage, let context = CGContext(
@@ -300,7 +366,24 @@ private extension UIImage {
             context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
             return true
         }
-        return drawn ? Double(pixels.reduce(0) { $0 + Int($1) }) / Double(pixels.count * 255) : nil
+        return drawn ? pixels : nil
+    }
+
+    /// The part of a screenshot inside `rect`, in points, at full resolution.
+    func pixels(in rect: Rect) -> PixelArea? {
+        let area = CGRect(x: rect.x * scale, y: rect.y * scale, width: rect.width * scale, height: rect.height * scale).integral
+        guard imageOrientation == .up, let part = cgImage?.cropping(to: area),
+              let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var bytes = [UInt8](repeating: 0, count: part.width * part.height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: part.width, height: part.height, bitsPerComponent: 8, bytesPerRow: part.width * 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            else { return false }
+            context.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
+            return true
+        }
+        return drawn ? PixelArea(rgba: bytes) : nil
     }
 
     /// One pixel per point keeps the self-contained report small.

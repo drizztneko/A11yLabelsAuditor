@@ -6,6 +6,11 @@ public struct Rect: Codable, Hashable, Sendable {
         self.x = x; self.y = y; self.width = width; self.height = height
     }
 
+    /// Without the outer sixth on each side, where rounded corners show what is behind the element.
+    public var center: Rect {
+        Rect(x: x + width / 6, y: y + height / 6, width: width * 2 / 3, height: height * 2 / 3)
+    }
+
     public func intersects(_ other: Rect) -> Bool {
         x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height
     }
@@ -21,11 +26,19 @@ public struct Finding: Codable, Hashable, Sendable {
     public var identifier: String?
     /// Element frame in screen points.
     public var frame: Rect?
+    /// Contrast measured on the screenshot, for contrast findings.
+    public var measuredContrast: Double?
 
     public init(check: Check, summary: String, detail: String, element: String? = nil,
-                identifier: String? = nil, frame: Rect? = nil) {
+                identifier: String? = nil, frame: Rect? = nil, measuredContrast: Double? = nil) {
         self.check = check; self.summary = summary; self.detail = detail
         self.element = element; self.identifier = identifier; self.frame = frame
+        self.measuredContrast = measuredContrast
+    }
+
+    /// Apple reports low contrast, but the screenshot shows enough. A person has to look: it never fails the test.
+    public var isDoubtful: Bool {
+        check == .contrast && (measuredContrast ?? 0) >= 4.5
     }
 
     /// Apple reports contrast just below the threshold with its own wording. If that wording ever changes,
@@ -126,6 +139,8 @@ extension [Issue] {
 /// There is deliberately no "supported" case: automation can only find evidence against a label.
 public enum Status: String, Codable, Sendable {
     case issuesFound
+    /// Only doubtful results, which a person has to look at.
+    case needsReview
     case noIssuesDetected
     case manualReviewOnly
     case notChecked
@@ -141,6 +156,8 @@ public struct Report: Codable, Sendable {
     /// Issues accepted before this run, if the team keeps a baseline.
     public var baseline: Baseline?
     public var mode = Mode.all
+    /// Signs that a screen may not be the one its name says. They do not fail the test.
+    public var warnings: [String] = []
 
     /// What the test compared the issues with.
     public enum Mode: String, Codable, Sendable {
@@ -162,16 +179,20 @@ public struct Report: Codable, Sendable {
         screens = try values.decode([ScreenResult].self, forKey: .screens)
         baseline = try values.decodeIfPresent(Baseline.self, forKey: .baseline)
         mode = try values.decodeIfPresent(Mode.self, forKey: .mode) ?? .all
+        warnings = try values.decodeIfPresent([String].self, forKey: .warnings) ?? []
     }
 
+    /// Without doubtful results.
     public func findings(for label: NutritionLabel) -> [Finding] {
-        screens.flatMap(\.findings).filter { $0.check.labels.contains(label) }
+        screens.flatMap(\.findings).filter { $0.check.labels.contains(label) && !$0.isDoubtful }
     }
 
-    var occurrences: [Occurrence] {
+    var occurrences: [Occurrence] { occurrences { !$0.isDoubtful } }
+
+    private func occurrences(where isIncluded: (Finding) -> Bool) -> [Occurrence] {
         screens.flatMap { screen in
             var result: [Occurrence] = []
-            for finding in screen.findings {
+            for finding in screen.findings where isIncluded(finding) {
                 let place = Occurrence.Place(task: screen.task, screen: screen.screen, configuration: screen.configuration,
                                              check: finding.check, element: finding.element, identifier: finding.identifier)
                 // Apple's audit can report one element twice. Without a frame there is no way to know, so keep both.
@@ -187,6 +208,9 @@ public struct Report: Codable, Sendable {
 
     /// Findings without repeats: the same problem seen in another configuration or scroll position counts once.
     public var issues: [Issue] { Report.issues(from: occurrences) }
+
+    /// Results that Apple's audit reports and the screenshot contradicts. They are not in `issues`.
+    public var doubtful: [Issue] { Report.issues(from: occurrences(where: \.isDoubtful)) }
 
     static func issues(from occurrences: [Occurrence]) -> [Issue] {
         var order: [[String?]] = []
@@ -245,6 +269,7 @@ public struct Report: Codable, Sendable {
     public func status(for label: NutritionLabel) -> Status {
         if label.checks.isEmpty { return .manualReviewOnly }
         if !findings(for: label).isEmpty { return .issuesFound }
+        if doubtful.contains(where: { $0.check.labels.contains(label) }) { return .needsReview }
         // Clean only if, on every audited screen, every configuration relevant to this label ran.
         let relevant = Set(Configuration.allCases.filter { !$0.checks.isDisjoint(with: label.checks) })
         let audited = Dictionary(grouping: screens) { [$0.task, $0.screen] }
