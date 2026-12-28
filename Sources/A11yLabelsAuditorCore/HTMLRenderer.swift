@@ -6,9 +6,10 @@ extension Report {
         let cards = NutritionLabel.allCases.map(card).joined()
         var seen = Set<[String]>()
         let screenKeys = screens.map { [$0.task, $0.screen] }.filter { seen.insert($0).inserted }
+        let anchors = Dictionary(uniqueKeysWithValues: screenKeys.enumerated().map { ($1, "screen-\($0 + 1)") })
         let sections = screenKeys.map { key in
             let results = screens.filter { [$0.task, $0.screen] == key }
-            return "<section><h2>\(esc(key[1]))</h2><p class=muted>Task: \(esc(key[0]))</p><div class=shots>"
+            return "<section id=\"\(anchors[key] ?? "")\"><h2>\(esc(key[1]))</h2><p class=muted>Task: \(esc(key[0]))</p><div class=shots>"
                 + results.map(shot).joined() + "</div></section>"
         }.joined()
         return """
@@ -19,15 +20,67 @@ extension Report {
         <p class=muted>\(esc(device)) · \(date.formatted(.iso8601))</p>
         <p class=note>Automated checks can find problems, but they cannot prove that an app supports a label. \
         Complete the manual check on each card before declaring support in App Store Connect.</p>
-        <div class=cards>\(cards)</div>\(sections)</main></body></html>
+        \(summary(anchors))<h2>By label</h2><div class=cards>\(cards)</div>\(sections)</main></body></html>
         """
+    }
+
+    /// Answers "what should I fix first?": one row per kind of problem, most clear failures first.
+    private func summary(_ anchors: [[String]: String]) -> String {
+        let issues = issues
+        let screenCount = anchors.count
+        let audited = "\(screenCount) \(screenCount == 1 ? "screen" : "screens") audited"
+            + (incompleteScreens.isEmpty ? "" : ", \(incompleteScreens.count) not in every configuration")
+        guard screenCount > 0 else {
+            return "<section class=summary><h2>Summary</h2><p class=lead>No screen was audited.</p></section>"
+        }
+        guard !issues.isEmpty else {
+            return "<section class=summary><h2>Summary</h2><p class=lead>No issues detected. \(audited).</p></section>"
+        }
+        let new = comparison?.new ?? []
+        let rows = Report.ranked(issues).map { check, found in
+            let labels = NutritionLabel.allCases.filter(check.labels.contains).map(\.title).joined(separator: ", ")
+            // Emoji and bare numbers are hard to locate, so show names with words when there are any.
+            let all = found.compactMap(\.element)
+            let names = all.filter { $0.contains(where: \.isLetter) } + all.filter { !$0.contains(where: \.isLetter) }
+            let examples = names.prefix(3).map { "<code>\(esc($0))</code>" }.joined(separator: ", ")
+            let more = names.count > 3 ? " and \(names.count - 3) more" : ""
+            var seen = Set<String>()
+            let links = found.flatMap { issue in issue.screens.map { [issue.task, $0] } }
+                .compactMap { key in anchors[key].map { (key[1], $0) } }
+                .filter { seen.insert($0.1).inserted }
+                .map { "<a href=\"#\($0.1)\">\(esc($0.0))</a>" }.joined(separator: " · ")
+            return """
+            <tr><td><strong>\(esc(check.problem))</strong><br>\(esc(check.advice))\
+            \(examples.isEmpty ? "" : "<br><span class=muted>For example: \(examples)\(more)</span>")</td>
+            <td>\(countText(found))\(newText(new.filter { $0.check == check }.elementCount))</td><td>\(labels.isEmpty ? "No label" : esc(labels))</td><td>\(links)</td></tr>
+            """
+        }.joined()
+        return """
+        <section class=summary><h2>Summary</h2><p class=lead>\(countText(issues))\(comparison == nil ? "" : ", \(new.elementCount) new since the baseline"). \(audited).</p>
+        <div class=scroll><table><thead><tr><th>What to fix, most failures first</th><th>Found</th>\
+        <th>Label affected</th><th>Where</th></tr></thead><tbody>\(rows)</tbody></table></div>
+        <p class=muted>The same problem on the same element counts once, even if it appears on several screens. \
+        A near miss is contrast just below what Apple’s audit accepts.</p></section>
+        """
+    }
+
+    private func newText(_ count: Int) -> String {
+        count == 0 ? "" : "<br><strong class=new>\(count) new</strong>"
+    }
+
+    private func countText(_ issues: [Issue]) -> String {
+        let failures = issues.failureCount
+        let nearMisses = issues.elementCount - failures
+        var parts: [String] = []
+        if failures > 0 { parts.append("\(failures) \(failures == 1 ? "issue" : "issues")") }
+        if nearMisses > 0 { parts.append("\(nearMisses) near \(nearMisses == 1 ? "miss" : "misses")") }
+        return parts.joined(separator: " and ")
     }
 
     private func card(_ label: NutritionLabel) -> String {
         let status = status(for: label)
-        let count = distinctIssueCount(for: label)
         let text = switch status {
-        case .issuesFound: "✕ \(count) \(count == 1 ? "issue" : "issues") found"
+        case .issuesFound: "✕ \(countText(issues(for: label)))"
         case .noIssuesDetected: "○ No issues detected"
         case .manualReviewOnly: "◇ Manual review only"
         case .notChecked: "– Not fully checked"
@@ -78,10 +131,15 @@ extension Report {
     .card{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:1rem;font-size:.9rem}
     .status{font-weight:600;color:var(--muted)}.issuesFound .status{color:var(--bad)}.noIssuesDetected .status{color:var(--ok)}
     .claim{font-size:.75rem;font-weight:500;border:1px solid var(--line);border-radius:.3rem;padding:.1rem .35rem}
+    .summary{margin:1.5rem 0 0}.summary h2{margin-top:0}.lead{font-size:1.15rem;font-weight:600}
+    .scroll{overflow-x:auto;margin:.75rem 0}table{border-collapse:collapse;width:100%;min-width:44rem;font-size:.9rem}
+    th,td{text-align:left;vertical-align:top;padding:.7rem 1rem .7rem 0;border-top:1px solid var(--line)}
+    th{border-top:0;color:var(--muted);font-weight:500}td:first-child{width:50%}td:nth-child(2){min-width:7rem}
+    .new{color:var(--bad)}.cards{margin-top:.75rem}
     .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1.5rem;margin-top:1rem}
-    .phone{position:relative;max-width:18rem;margin:.6rem 0;border:1px solid var(--line);overflow:hidden}
+    .phone{position:relative;max-width:18rem;margin:.6rem 0;border:1px solid var(--line);clip-path:inset(0 0 0 -1.25rem)}
     .phone img{display:block;width:100%}.phone i{position:absolute;border:2px solid #d92d20;background:#d92d201f}
-    .phone b{position:absolute;left:0;top:0;background:#b3261e;color:#fff;font:600 .7rem/1.3 system-ui;padding:0 .3rem}
+    .phone b{position:absolute;right:100%;top:-2px;background:#b3261e;color:#fff;font:600 .7rem/1.3 system-ui;padding:0 .3rem}
     ol{padding-left:1.4rem;font-size:.9rem}li{margin:.5rem 0;overflow-wrap:anywhere}
     .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
     """

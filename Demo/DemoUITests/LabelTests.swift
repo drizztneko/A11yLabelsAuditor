@@ -17,7 +17,7 @@ final class LabelTests: XCTestCase {
         return audit
     }
 
-    /// How an app would use the library: the test fails if a claimed label has issues.
+    /// How an app would use the library: the test fails if there is any issue.
     @MainActor
     func testFixedVariantKeepsItsClaims() throws {
         let audit = try audit(variant: "fixed", claiming: [.voiceOver, .voiceControl, .largerText, .darkInterface, .sufficientContrast])
@@ -28,7 +28,12 @@ final class LabelTests: XCTestCase {
     @MainActor
     func testBrokenVariantIsDetected() throws {
         let audit = try audit(variant: "broken", claiming: [])
-        try audit.finish(in: self)
+        try XCTExpectFailure("By default, any issue fails the test") {
+            try audit.finish(in: self)
+        }
+        try audit.finish(in: self, enforcing: .none)
+        // An app with known issues would do this: only new ones fail the test.
+        try audit.finish(in: self, enforcing: .new(baseline: "broken-baseline.json"))
         for label in [NutritionLabel.voiceOver, .voiceControl, .largerText, .darkInterface, .sufficientContrast] {
             XCTAssertEqual(audit.report.status(for: label), .issuesFound, label.title)
         }

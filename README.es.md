@@ -4,7 +4,7 @@
 
 Descubre qué [etiquetas de accesibilidad del App Store](https://developer.apple.com/help/app-store-connect/manage-app-accessibility/overview-of-accessibility-nutrition-labels) (*Accessibility Nutrition Labels*) **no** está lista para declarar tu app de iOS.
 
-A11yLabelsAuditor recorre las tareas habituales de tu app en un test de UI, audita cada pantalla en modo claro, en modo oscuro y con texto grande, y genera un informe HTML autocontenido, organizado por etiqueta del App Store. Mira [un informe de ejemplo](docs/example-report.html) (descárgalo para abrirlo). El informe está en inglés.
+A11yLabelsAuditor recorre las tareas habituales de tu app en un test de UI, audita cada pantalla en modo claro, en modo oscuro y con texto grande, y genera un informe HTML autocontenido, organizado por etiqueta del App Store. Empieza con un resumen de lo que conviene arreglar primero. Mira [un informe de ejemplo](docs/example-report.html) (descárgalo para abrirlo) y [el mismo informe para agentes de código](docs/example-report.md). Los informes están en inglés.
 
 > Las comprobaciones automáticas pueden encontrar problemas, pero no demostrar que una app cumple con una etiqueta. Por eso el informe nunca lo afirma: te indica qué debes comprobar a mano.
 
@@ -41,10 +41,40 @@ final class AccessibilityLabelTests: XCTestCase {
 ```
 
 - Los pasos se ejecutan una vez por configuración, siempre con la app recién abierta.
-- `claiming` son las etiquetas que declaras. El test **falla si la auditoría contradice alguna**, así que puede protegerlas en CI.
+- `claiming` son las etiquetas que declaras. El test **siempre falla si la auditoría contradice alguna**.
 - No se tienen en cuenta el contraste de los emojis ni el contenido que queda detrás de una barra de pestañas flotante, porque la auditoría de Apple da resultados engañosos en esos casos. Para cubrir el contenido oculto, desplaza la pantalla y vuelve a llamar a `check`.
+- El resumen separa los fallos claros de los casi aprobados (*near misses*): contraste justo por debajo de lo que acepta la auditoría de Apple. Ambos hacen fallar el test.
+- Pon a cada auditoría un nombre propio: los archivos del informe se llaman como ella, y un nombre repetido hace fallar el test.
 - `ignore` descarta falsos positivos conocidos: `ignore: { $0.check == .contrast && $0.element == "Logo" }`.
-- Los informes HTML y JSON se adjuntan al resultado del test. Para guardarlos también en una carpeta desde un simulador, define `TEST_RUNNER_A11Y_LABELS_OUTPUT=/una/carpeta` al llamar a `xcodebuild`.
+- Los informes se adjuntan al resultado del test: HTML para personas, Markdown para agentes de código y JSON para otras herramientas. Para guardarlos también en una carpeta desde un simulador, define `TEST_RUNNER_A11Y_LABELS_OUTPUT=/una/carpeta` al llamar a `xcodebuild`.
+
+## Qué hace fallar el test
+
+| `finish(in: self, …)` | El test falla si | Para qué |
+|---|---|---|
+| Nada (`enforcing: .all`) | Hay cualquier fallo | Apps nuevas o sin fallos |
+| `enforcing: .new(baseline: "main-baseline.json")` | Hay un fallo que no está en la lista | Apps que ya tienen fallos |
+| `enforcing: .none` | Se contradice una etiqueta declarada | Leer el informe sin bloquear nada |
+
+No hay un número máximo de fallos a propósito: uno nuevo y grave podría ocupar el lugar de otro ya arreglado sin que nadie lo notase.
+
+### Apps que ya tienen fallos
+
+Guarda una lista de fallos conocidos (*baseline*) para que el test falle solo con los **nuevos**:
+
+```swift
+try audit.finish(in: self, enforcing: .new(baseline: "main-baseline.json"))
+```
+
+Grábala una vez en un simulador con `TEST_RUNNER_A11Y_LABELS_RECORD=1`, revisa el archivo y súbelo junto al test. Quita las entradas a medida que las arregles. Un fallo es nuevo si aparece en otra pantalla, en otra configuración o en más elementos de los grabados. Los números de los textos se ignoran, para que un contador no parezca un fallo nuevo. La lista nunca justifica una etiqueta declarada.
+
+Lo que no puede ver: si se arregla un elemento y aparece otro en el mismo lugar, y solo se distinguen por un número o ninguno tiene nombre, cuenta como el mismo fallo. Sigue apareciendo en "Known issues" con su posición.
+
+Con `.none`, el informe Markdown indica `NOT ENFORCED` cuando hay fallos, para que un test que pasa no se confunda con un resultado limpio.
+
+## Agentes de código
+
+[AGENTS.md](AGENTS.md) (en inglés) explica cómo añadir la auditoría a una app, aunque no tenga tests de UI, ejecutarla antes de cada pull request y actuar según el resultado. Indícale a tu agente que lo lea.
 
 ## Qué comprueba
 
