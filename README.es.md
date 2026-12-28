@@ -97,6 +97,8 @@ En un simulador nuevo, un test de UI puede pedir el modo oscuro sin que cambie n
 Scripts/prepare-simulator.sh <id del simulador>
 ```
 
+La auditoría de Apple también puede agotar el tiempo en una máquina lenta. A11yLabelsAuditor lo intenta tres veces en cada pantalla y después se detiene con un error que lo explica. Nunca da por buena una pantalla que no se pudo auditar.
+
 ## Desarrollo
 
 ```sh

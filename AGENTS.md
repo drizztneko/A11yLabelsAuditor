@@ -83,7 +83,7 @@ Then read `/tmp/a11y/a11y-labels-<audit name>.md`. There is one per audit.
 | `FAILED` | Issues that are not allowed, or a claimed label has issues | Fix the issues under "New issues", or under "Issues" if there is no baseline, and run it again. A contradicted claim also covers "Known issues": fix them, or ask a person to withdraw the claim |
 | `BASELINE RECORDED` | This run accepted every issue and compared nothing | Run it again without `TEST_RUNNER_A11Y_LABELS_RECORD` |
 | `NOT ENFORCED` | There are issues, but the audit uses `.none` | Do not report it as OK. List the issues and say that nothing enforces them |
-| No report | The test stopped before finishing | Read the `xcodebuild` output. This is a failure, not a pass |
+| No report | The test stopped before finishing | Read the `xcodebuild` output. This is a failure, not a pass. If it says that Apple's audit did not finish, the device was probably too busy: run it again once. If it fails again on the same screen, stop and tell a person |
 
 ## Fix what it finds
 
