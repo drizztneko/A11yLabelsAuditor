@@ -20,7 +20,7 @@ extension Report {
         <p class=muted>\(esc(device)) · \(date.formatted(.iso8601))</p>
         <p class=note>Automated checks can find problems, but they cannot prove that an app supports a label. \
         Complete the manual check on each card before declaring support in App Store Connect.</p>
-        \(summary(anchors))<h2>By label</h2><div class=cards>\(cards)</div>\(sections)</main></body></html>
+        \(voiceOverWarning.map { "<p class=\"note alert\"><strong>VoiceOver needs a person.</strong> \(esc($0))</p>" } ?? "")\(coveredByBar.isEmpty ? "" : "<p class=note><strong>Not checked:</strong> contrast and cut-off text behind a floating bar. Scroll and check again. Results left out: \(esc(coveredByBar.joined(separator: " · "))).</p>")\(warnings.map { "<p class=note><strong>Check the screenshots:</strong> \(esc($0))</p>" }.joined())\(summary(anchors))<h2>By label</h2><div class=cards>\(cards)</div>\(sections)</main></body></html>
         """
     }
 
@@ -34,7 +34,7 @@ extension Report {
             return "<section class=summary><h2>Summary</h2><p class=lead>No screen was audited.</p></section>"
         }
         guard !issues.isEmpty else {
-            return "<section class=summary><h2>Summary</h2><p class=lead>No issues detected. \(audited).</p></section>"
+            return "<section class=summary><h2>Summary</h2><p class=lead>No issues detected. \(audited).</p>\(reviewNote)</section>"
         }
         let new = comparison?.new ?? []
         let rows = Report.ranked(issues).map { check, found in
@@ -60,8 +60,19 @@ extension Report {
         <div class=scroll><table><thead><tr><th>What to fix, most failures first</th><th>Found</th>\
         <th>Label affected</th><th>Where</th></tr></thead><tbody>\(rows)</tbody></table></div>
         <p class=muted>The same problem on the same element counts once, even if it appears on several screens. \
-        A near miss is contrast just below what Apple’s audit accepts.</p></section>
+        A near miss is contrast just below what Apple’s audit accepts.</p>\(reviewNote)</section>
         """
+    }
+
+    private var reviewNote: String {
+        let doubtful = doubtful
+        guard !doubtful.isEmpty else { return "" }
+        let items = Finding.Doubt.allCases.compactMap { doubt -> String? in
+            let count = doubtful.filter { $0.check == doubt.check }.elementCount
+            return count == 0 ? nil : "<li><strong>\(count) \(esc(doubt.check.title)):</strong> \(esc(doubt.explanation))</li>"
+        }.joined()
+        return "<p><strong>\(doubtful.elementCount) to review.</strong> These results may be wrong. They do not fail the test, "
+            + "but a person has to look at them. Those with a known position have a dashed box on the screenshots.</p><ul>\(items)</ul>"
     }
 
     private func newText(_ count: Int) -> String {
@@ -81,7 +92,8 @@ extension Report {
         let status = status(for: label)
         let text = switch status {
         case .issuesFound: "✕ \(countText(issues(for: label)))"
-        case .noIssuesDetected: "○ No issues detected"
+        case .needsReview: "? Doubtful results to review"
+        case .noIssuesDetected: hasCoveredResults(for: label) ? "○ No issues detected, some results left out" : "○ No issues detected"
         case .manualReviewOnly: "◇ Manual review only"
         case .notChecked: "– Not fully checked"
         }
@@ -99,7 +111,7 @@ extension Report {
             let boxes = result.findings.enumerated().compactMap { index, finding -> String? in
                 guard let f = finding.frame, result.width > 0, result.height > 0 else { return nil }
                 func pct(_ value: Double, _ total: Double) -> String { String(format: "%.2f%%", value / total * 100) }
-                return "<i style=\"left:\(pct(f.x, result.width));top:\(pct(f.y, result.height));"
+                return "<i\(finding.isDoubtful ? " class=doubt" : "") style=\"left:\(pct(f.x, result.width));top:\(pct(f.y, result.height));"
                     + "width:\(pct(f.width, result.width));height:\(pct(f.height, result.height))\"><b>\(index + 1)</b></i>"
             }.joined()
             picture = "<div class=phone><img alt=\"\(esc(result.screen)), \(esc(result.configuration.title))\" "
@@ -107,7 +119,13 @@ extension Report {
         }
         let items = result.findings.map { finding in
             let labels = NutritionLabel.allCases.filter(finding.check.labels.contains).map(\.title)
-            return "<li><strong>\(esc(finding.summary))</strong>"
+            let doubt: String? = switch finding.doubt {
+            case .enoughContrast: String(format: " (to review: the screenshot shows %.1f:1)", finding.measuredContrast ?? 0)
+            case .amount: " (to review: it is an amount)"
+            case .noLocation: " (to review: no location)"
+            case nil: nil
+            }
+            return "<li><strong>\(esc(finding.summary))</strong>\(doubt ?? "")"
                 + (finding.element.map { "<br><code>\(esc($0))</code>" } ?? "")
                 + "<br><span class=muted>\(esc(finding.check.title)) → "
                 + "\(labels.isEmpty ? "general, no label" : esc(labels.joined(separator: ", ")))</span></li>"
@@ -127,6 +145,7 @@ extension Report {
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:1rem/1.5 system-ui,sans-serif}
     main{max-width:72rem;margin:auto;padding:2.5rem 1.25rem}h1{margin:0;font-size:2rem}h2{margin:3rem 0 0}h3{margin:0;font-size:1rem}
     p{margin:.4rem 0}.muted{color:var(--muted)}.note{max-width:44rem;margin:1.25rem 0}a{color:var(--ok)}
+    .alert{border-left:4px solid var(--bad);padding:.2rem 0 .2rem 1rem}
     .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.75rem}
     .card{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:1rem;font-size:.9rem}
     .status{font-weight:600;color:var(--muted)}.issuesFound .status{color:var(--bad)}.noIssuesDetected .status{color:var(--ok)}
@@ -140,6 +159,7 @@ extension Report {
     .phone{position:relative;max-width:18rem;margin:.6rem 0;border:1px solid var(--line);clip-path:inset(0 0 0 -1.25rem)}
     .phone img{display:block;width:100%}.phone i{position:absolute;border:2px solid #d92d20;background:#d92d201f}
     .phone b{position:absolute;right:100%;top:-2px;background:#b3261e;color:#fff;font:600 .7rem/1.3 system-ui;padding:0 .3rem}
+    .phone .doubt{border:2px dashed #475467;background:none}.phone .doubt b{background:#475467}
     ol{padding-left:1.4rem;font-size:.9rem}li{margin:.5rem 0;overflow-wrap:anywhere}
     .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
     """

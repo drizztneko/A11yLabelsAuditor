@@ -6,6 +6,11 @@ public struct Rect: Codable, Hashable, Sendable {
         self.x = x; self.y = y; self.width = width; self.height = height
     }
 
+    /// Without the outer sixth on each side, where rounded corners show what is behind the element.
+    public var center: Rect {
+        Rect(x: x + width / 6, y: y + height / 6, width: width * 2 / 3, height: height * 2 / 3)
+    }
+
     public func intersects(_ other: Rect) -> Bool {
         x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height
     }
@@ -21,11 +26,80 @@ public struct Finding: Codable, Hashable, Sendable {
     public var identifier: String?
     /// Element frame in screen points.
     public var frame: Rect?
+    /// Contrast measured on the screenshot, for contrast findings.
+    public var measuredContrast: Double?
 
     public init(check: Check, summary: String, detail: String, element: String? = nil,
-                identifier: String? = nil, frame: Rect? = nil) {
+                identifier: String? = nil, frame: Rect? = nil, measuredContrast: Double? = nil) {
         self.check = check; self.summary = summary; self.detail = detail
         self.element = element; self.identifier = identifier; self.frame = frame
+        self.measuredContrast = measuredContrast
+    }
+
+    /// Why Apple's result may be wrong or cannot be acted on. A person has to look: it never fails the test.
+    public enum Doubt: String, CaseIterable, Sendable {
+        /// The screenshot shows enough contrast.
+        case enoughContrast
+        /// The name is an amount, such as "-$238.05" or "0.00mi", which is clear when read aloud.
+        case amount
+        /// Text that Apple's audit saw somewhere on the screen, without saying where.
+        case noLocation
+
+        /// Each check has at most one kind of doubt.
+        var check: Check {
+            switch self {
+            case .enoughContrast: .contrast
+            case .amount: .elementDescription
+            case .noLocation: .elementDetection
+            }
+        }
+
+        var explanation: String {
+            switch self {
+            case .enoughContrast:
+                "Apple’s audit reports low contrast, but the screenshot shows at least 4.5:1. "
+                    + "Text in two colors, several texts in one element or a gradient can hide a real problem."
+            case .amount:
+                "Apple’s audit says that the name is not readable, but it is an amount. "
+                    + "Check that it is clear what the amount is when VoiceOver reads it."
+            case .noLocation:
+                "Apple’s audit sees text that VoiceOver may miss, without saying where. It is common on maps. "
+                    + "Go through the screen with VoiceOver and check that it reads all the text that matters."
+            }
+        }
+    }
+
+    public var doubt: Doubt? {
+        switch check {
+        case .contrast where (measuredContrast ?? 0) >= 4.5: .enoughContrast
+        // Apple's wording. If it ever changes, these count as clear failures, which is the safe side.
+        case .elementDescription where summary.localizedCaseInsensitiveContains("not human-readable") && isAmount: .amount
+        case .elementDetection where element == nil && identifier == nil && frame == nil: .noLocation
+        default: nil
+        }
+    }
+
+    public var isDoubtful: Bool { doubt != nil }
+
+    /// Only well-known units: any other text after a number may be an internal code, such as "48213ab", and still fails.
+    private static let units: Set<String> = [
+        "%", "‰", "°", "°C", "°F", "mm", "cm", "m", "km", "in", "ft", "yd", "mi", "m/s", "km/h", "mph", "kn",
+        "mg", "g", "kg", "oz", "lb", "ml", "mL", "cl", "l", "L", "ms", "s", "sec", "min", "h", "hr",
+        "m²", "km²", "m³", "kW", "kWh", "Wh", "Hz", "kHz", "MHz", "GHz", "kJ", "cal", "kcal",
+        "KB", "kB", "MB", "GB", "TB", "bpm", "dB", "hPa", "мм", "см", "м", "км", "км/ч", "г", "кг", "م", "كم", "كغ",
+    ]
+
+    /// A number with a currency symbol or a known unit. A bare number is not enough: it may be an internal code.
+    private var isAmount: Bool {
+        guard let element else { return false }
+        let number = /[-+−]?\p{Nd}+(?:[.,٫٬'’\u{00A0}\u{202F}]\p{Nd}+)*/
+        let text = element.trimmingCharacters(in: .whitespaces)
+        guard let match = text.firstMatch(of: number) else { return false }
+        let before = text[..<match.range.lowerBound].trimmingCharacters(in: .whitespaces)
+        let after = text[match.range.upperBound...].trimmingCharacters(in: .whitespaces)
+        let hasCurrency = before.contains { $0.isCurrencySymbol } || after.contains { $0.isCurrencySymbol }
+        return before.allSatisfy { $0.isCurrencySymbol || "-+−".contains($0) }
+            && (hasCurrency ? after.allSatisfy(\.isCurrencySymbol) : Self.units.contains(after))
     }
 
     /// Apple reports contrast just below the threshold with its own wording. If that wording ever changes,
@@ -76,11 +150,14 @@ public struct ScreenResult: Codable, Sendable {
     public var configuration: Configuration
     public var findings: [Finding]
     public var screenshotJPEG: Data?
+    /// Contrast and cut-off text results left out because a floating bar covers the element.
+    public var coveredByBar: Int?
     /// Screen size in points, used to place findings on the screenshot.
     public var width, height: Double
 
     public init(task: String, screen: String, configuration: Configuration, findings: [Finding],
-                screenshotJPEG: Data? = nil, width: Double, height: Double) {
+                screenshotJPEG: Data? = nil, coveredByBar: Int? = nil, width: Double, height: Double) {
+        self.coveredByBar = coveredByBar
         self.task = task; self.screen = screen; self.configuration = configuration
         self.findings = findings; self.screenshotJPEG = screenshotJPEG
         self.width = width; self.height = height
@@ -99,6 +176,7 @@ struct Occurrence {
     var place: Place
     var frame: Rect?
     var isNearMiss: Bool
+    var measuredContrast: Double?
 }
 
 /// One problem to fix, however many screens and configurations it was seen in.
@@ -116,6 +194,8 @@ public struct Issue: Sendable {
     public var configurations: [Configuration]
     /// True only if it was never seen as a clear failure.
     public var isNearMiss: Bool
+    /// The lowest contrast measured on the screenshots, for contrast issues.
+    public var measuredContrast: Double?
 }
 
 extension [Issue] {
@@ -126,6 +206,8 @@ extension [Issue] {
 /// There is deliberately no "supported" case: automation can only find evidence against a label.
 public enum Status: String, Codable, Sendable {
     case issuesFound
+    /// Only doubtful results, which a person has to look at.
+    case needsReview
     case noIssuesDetected
     case manualReviewOnly
     case notChecked
@@ -141,6 +223,8 @@ public struct Report: Codable, Sendable {
     /// Issues accepted before this run, if the team keeps a baseline.
     public var baseline: Baseline?
     public var mode = Mode.all
+    /// Signs that a screen may not be the one its name says. They do not fail the test.
+    public var warnings: [String] = []
 
     /// What the test compared the issues with.
     public enum Mode: String, Codable, Sendable {
@@ -162,23 +246,28 @@ public struct Report: Codable, Sendable {
         screens = try values.decode([ScreenResult].self, forKey: .screens)
         baseline = try values.decodeIfPresent(Baseline.self, forKey: .baseline)
         mode = try values.decodeIfPresent(Mode.self, forKey: .mode) ?? .all
+        warnings = try values.decodeIfPresent([String].self, forKey: .warnings) ?? []
     }
 
+    /// Without doubtful results.
     public func findings(for label: NutritionLabel) -> [Finding] {
-        screens.flatMap(\.findings).filter { $0.check.labels.contains(label) }
+        screens.flatMap(\.findings).filter { $0.check.labels.contains(label) && !$0.isDoubtful }
     }
 
-    var occurrences: [Occurrence] {
+    var occurrences: [Occurrence] { occurrences { !$0.isDoubtful } }
+
+    private func occurrences(where isIncluded: (Finding) -> Bool) -> [Occurrence] {
         screens.flatMap { screen in
             var result: [Occurrence] = []
-            for finding in screen.findings {
+            for finding in screen.findings where isIncluded(finding) {
                 let place = Occurrence.Place(task: screen.task, screen: screen.screen, configuration: screen.configuration,
                                              check: finding.check, element: finding.element, identifier: finding.identifier)
                 // Apple's audit can report one element twice. Without a frame there is no way to know, so keep both.
                 if let frame = finding.frame, let index = result.firstIndex(where: { $0.place == place && $0.frame == frame }) {
                     result[index].isNearMiss = result[index].isNearMiss && finding.isNearMiss
                 } else {
-                    result.append(Occurrence(place: place, frame: finding.frame, isNearMiss: finding.isNearMiss))
+                    result.append(Occurrence(place: place, frame: finding.frame, isNearMiss: finding.isNearMiss,
+                                             measuredContrast: finding.measuredContrast))
                 }
             }
             return result
@@ -187,6 +276,19 @@ public struct Report: Codable, Sendable {
 
     /// Findings without repeats: the same problem seen in another configuration or scroll position counts once.
     public var issues: [Issue] { Report.issues(from: occurrences) }
+
+    /// Results that Apple's audit reports and the screenshot contradicts. They are not in `issues`.
+    public var doubtful: [Issue] { Report.issues(from: doubtfulOccurrences) }
+
+    var doubtfulOccurrences: [Occurrence] { occurrences(where: \.isDoubtful) }
+
+    /// Such as "Home (Light): 3", for every screen with results left out because of a floating bar.
+    var coveredByBar: [String] {
+        screens.compactMap { screen in
+            guard let count = screen.coveredByBar, count > 0 else { return nil }
+            return "\(screen.screen) (\(screen.configuration.title)): \(count)"
+        }
+    }
 
     static func issues(from occurrences: [Occurrence]) -> [Issue] {
         var order: [[String?]] = []
@@ -213,7 +315,8 @@ public struct Report: Codable, Sendable {
             }
             return Issue(task: first.task, check: first.check, element: first.element, identifier: first.identifier,
                          count: count, frames: fullest.compactMap(\.frame),
-                         screens: screens, configurations: configurations, isNearMiss: group.allSatisfy(\.isNearMiss))
+                         screens: screens, configurations: configurations, isNearMiss: group.allSatisfy(\.isNearMiss),
+                         measuredContrast: group.compactMap(\.measuredContrast).min())
         }
     }
 
@@ -245,6 +348,7 @@ public struct Report: Codable, Sendable {
     public func status(for label: NutritionLabel) -> Status {
         if label.checks.isEmpty { return .manualReviewOnly }
         if !findings(for: label).isEmpty { return .issuesFound }
+        if doubtful.contains(where: { $0.check.labels.contains(label) }) { return .needsReview }
         // Clean only if, on every audited screen, every configuration relevant to this label ran.
         let relevant = Set(Configuration.allCases.filter { !$0.checks.isDisjoint(with: label.checks) })
         let audited = Dictionary(grouping: screens) { [$0.task, $0.screen] }
@@ -252,6 +356,25 @@ public struct Report: Codable, Sendable {
             relevant.isSubset(of: Set($0.map(\.configuration)))
         }
         return complete ? .noIssuesDetected : .notChecked
+    }
+
+    /// Shown at the top of the reports, because the test can pass despite it and one of these texts can be a serious problem.
+    var voiceOverWarning: String? {
+        let found = doubtful.filter { $0.check == Finding.Doubt.noLocation.check }
+        guard !found.isEmpty else { return nil }
+        var screens: [String] = []
+        for screen in found.flatMap(\.screens) where !screens.contains(screen) { screens.append(screen) }
+        let count = found.elementCount
+        return "Apple’s audit found \(count) \(count == 1 ? "text" : "texts") that VoiceOver may not read, but it does not say which or where. "
+            + "That is the only reason why this does not fail the test: there is nothing to point at. It can still be a serious problem. "
+            + "Before declaring VoiceOver or Voice Control, turn VoiceOver on, go through these screens and check that it reads all the text: "
+            + screens.joined(separator: " · ") + "."
+    }
+
+    /// Whether some results that count for this label were left out because of a floating bar.
+    func hasCoveredResults(for label: NutritionLabel) -> Bool {
+        let checks = label.checks.intersection([.contrast, .textClipped])
+        return screens.contains { ($0.coveredByBar ?? 0) > 0 && !$0.configuration.checks.isDisjoint(with: checks) }
     }
 
     /// Claimed labels that the audit contradicts.

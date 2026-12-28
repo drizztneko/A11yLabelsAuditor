@@ -24,6 +24,9 @@ public struct Baseline: Codable, Sendable {
         public var identifier: String?
         public var failures: Int
         public var nearMisses: Int
+        /// Doubtful results in the same place when it was recorded. They are not accepted issues: they only tell
+        /// later whether one of the accepted issues has become doubtful.
+        public var doubtful: Int?
 
         var total: Int { failures + nearMisses }
     }
@@ -42,6 +45,12 @@ public struct Baseline: Codable, Sendable {
         for occurrence in report.occurrences {
             let place = occurrence.place.withoutNumbers
             entries[place, default: Entry(place)].add(occurrence)
+        }
+        for occurrence in report.doubtfulOccurrences {
+            let place = occurrence.place.withoutNumbers
+            guard var entry = entries[place] else { continue }
+            entry.doubtful = (entry.doubtful ?? 0) + 1
+            entries[place] = entry
         }
         self.init(device: report.device, issues: entries.values.sorted { $0.sortKey.lexicographicallyPrecedes($1.sortKey) })
     }
@@ -73,6 +82,8 @@ public struct BaselineComparison: Sendable {
     public var known: [Issue]
     /// In the baseline but found fewer times or not at all. Update them so that they cannot come back unnoticed.
     public var fixed: [Baseline.Entry]
+    /// The baseline accepts results that are now doubtful: record it again.
+    public var needsRecording: Bool
 }
 
 extension Occurrence.Place {
@@ -98,17 +109,30 @@ extension Report {
                 result[entry.place] = (old.failures + entry.failures, old.total + entry.total)
             }
         }
-        let accepted = counts(baseline.issues)
+        var accepted = counts(baseline.issues)
+        // What was accepted there and is now doubtful must not leave room for a real issue, nor look fixed.
+        var recorded = baseline.issues.reduce(into: [Occurrence.Place: Int]()) { $0[$1.place, default: 0] += $1.doubtful ?? 0 }
+        for occurrence in doubtfulOccurrences {
+            let place = occurrence.place.withoutNumbers
+            guard let old = accepted[place], old.total > 0 else { continue }
+            if let count = recorded[place], count > 0 {
+                recorded[place] = count - 1 // Already doubtful when it was recorded.
+            } else {
+                accepted[place] = (max(0, old.failures - (occurrence.isNearMiss ? 0 : 1)), old.total - 1)
+            }
+        }
+        let before = accepted
         let current = counts(Baseline(recording: self).issues)
         let isNew = { (occurrence: Occurrence) in
             let place = occurrence.place.withoutNumbers
-            guard let now = current[place], let before = accepted[place] else { return true }
-            return now.failures > before.failures || now.total > before.total
+            guard let now = current[place], let known = before[place] else { return true }
+            return now.failures > known.failures || now.total > known.total
         }
         return BaselineComparison(
             new: Report.issues(from: occurrences.filter(isNew)),
             known: Report.issues(from: occurrences.filter { !isNew($0) }),
-            fixed: baseline.issues.filter { (current[$0.place]?.total ?? 0) < (accepted[$0.place]?.total ?? 0) })
+            fixed: baseline.issues.filter { (current[$0.place]?.total ?? 0) < (before[$0.place]?.total ?? 0) },
+            needsRecording: before.contains { $0.value.total < (counts(baseline.issues)[$0.key]?.total ?? 0) })
     }
 
     /// Issues that make the test fail, apart from contradicted claims.
