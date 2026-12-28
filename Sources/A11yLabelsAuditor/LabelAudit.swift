@@ -234,8 +234,9 @@ public enum LabelAuditError: Error, CustomStringConvertible {
             "The device did not switch to dark mode, so the dark results would be meaningless. "
                 + "Prepare the simulator before testing: Scripts/prepare-simulator.sh <device id>"
         case .auditTimedOut(let screen):
-            "Apple's audit did not finish on \"\(screen)\" after three attempts. This says nothing about the app: "
-                + "the device is probably too busy. Run the test again, with fewer things running at once."
+            "Apple's audit did not finish on \"\(screen)\" after three attempts, so it has no result. "
+                + "The device is probably too busy: run the test again with fewer things running at once. "
+                + "If it always happens on this screen, the screen may be too complex or never stop changing."
         case .duplicateName(let name):
             "Another audit already uses the name \"\(name)\" or one that gives the same file name. Give each audit its own."
         case .baselineNotFound(let path):
