@@ -69,7 +69,8 @@ public struct Finding: Codable, Hashable, Sendable {
                 "Apple’s audit sees text that VoiceOver may miss, without saying where. It is common on maps. "
                     + "Go through the screen with VoiceOver and check that it reads all the text that matters."
             case .emoji:
-                "Apple’s audit reports emoji that are cut off, but it often does so when they are whole. Check them on the screenshot."
+                "Apple’s audit reports emoji that are cut off, but it often does so when they are whole. "
+                    + "Check them on the screenshot, above all several in a row: the last ones may be missing."
             }
         }
     }

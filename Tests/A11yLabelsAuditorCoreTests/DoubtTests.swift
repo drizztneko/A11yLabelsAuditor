@@ -84,7 +84,7 @@ func otherUnreadableNamesStillFail(element: String) {
     func finding(_ check: Check, _ element: String?) -> Finding { Finding(check: check, summary: "", detail: "", element: element) }
     #expect(finding(.textClipped, "👑🚽").doubt == .emoji)
     #expect(finding(.textClipped, "☁️").doubt == .emoji)
-    for text in ["👑 Throne", "4", "·", "OK", "", " ", nil] { #expect(finding(.textClipped, text).doubt == nil) }
+    for text in ["⭐️ Favorites", "4", "·", "OK", "", " ", nil] { #expect(finding(.textClipped, text).doubt == nil) }
     for check in Check.allCases where check != .textClipped { #expect(finding(check, "👑").doubt == nil) }
     #expect(report([finding(.dynamicType, "😀")], claimed: [.largerText]).outcome == .failed)
 
