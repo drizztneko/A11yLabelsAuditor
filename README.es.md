@@ -106,6 +106,8 @@ En un simulador nuevo, un test de UI puede pedir el modo oscuro sin que cambie n
 Scripts/prepare-simulator.sh <id del simulador>
 ```
 
+Un aviso del sistema, como una petición de permiso, tapa la app y sigue ahí en los tests siguientes. A11yLabelsAuditor se detiene con un error que dice cuál es. Concede antes el permiso con `xcrun simctl privacy <id del simulador> grant <servicio> <id de la app>`, o responde al aviso en el test, la única forma con las notificaciones.
+
 La auditoría de Apple también puede agotar el tiempo en una máquina lenta. A11yLabelsAuditor lo intenta tres veces en cada pantalla y después se detiene con un error que lo explica. Nunca da por buena una pantalla que no se pudo auditar.
 
 ## Desarrollo
