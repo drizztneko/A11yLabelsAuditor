@@ -60,7 +60,7 @@ try audit.finish(in: self, enforcing: .new(baseline: "main-baseline.json"))
 TEST_RUNNER_A11Y_LABELS_RECORD=1 xcodebuild test ...
 ```
 
-**Only record it with a person's approval**, the first time and any other: recording accepts every current issue. When issues are fixed, remove their entries by hand.
+**Only record it with a person's approval**, the first time and any other: recording accepts every current issue. When issues are fixed, remove their entries by hand. If an issue under "No longer found" appears on some runs and not on others with the same code, do not remove it: show both runs to a person and propose marking its entry with `"intermittent": true`. Do not add the mark on your own.
 
 `enforcing: .none` only reports issues. Do not choose it on your own: the test then says nothing about them.
 
