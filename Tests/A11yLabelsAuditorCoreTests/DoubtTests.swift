@@ -78,3 +78,71 @@ func otherUnreadableNamesStillFail(element: String) {
     #expect(report([text]).voiceOverWarning == nil)
     #expect(report([]).voiceOverWarning == nil)
 }
+
+/// Apple's audit often calls emoji cut off when they are whole. One that does not grow is a real problem.
+@Test func clippedEmojiGoesToReview() {
+    func finding(_ check: Check, _ element: String?) -> Finding { Finding(check: check, summary: "", detail: "", element: element) }
+    #expect(finding(.textClipped, "👑🚽").doubt == .emoji)
+    #expect(finding(.textClipped, "☁️").doubt == .emoji)
+    for text in ["👑 Throne", "4", "·", "OK", "", " ", nil] { #expect(finding(.textClipped, text).doubt == nil) }
+    for check in Check.allCases where check != .textClipped { #expect(finding(check, "👑").doubt == nil) }
+    #expect(report([finding(.dynamicType, "😀")], claimed: [.largerText]).outcome == .failed)
+
+    let result = report([finding(.textClipped, "🪨"), finding(.textClipped, "🌰")], claimed: [.largerText])
+    #expect(result.outcome == .passed)
+    #expect(result.status(for: .largerText) == .needsReview)
+    #expect(result.markdown().contains("- `🪨`, `🌰`: Home (Light)"))
+    #expect(result.html().contains("(to review: it is an emoji)"))
+}
+
+@Test func baselineWithAClippedEmojiAsksToBeRecordedAgain() throws {
+    var result = report([Finding(check: .textClipped, summary: "", detail: "", element: "👑")])
+    result.mode = .baseline
+    result.baseline = Baseline(device: "iPhone", issues: [Baseline.Entry(
+        task: "Task", screen: "Home", configuration: .standard, check: .textClipped, element: "👑", failures: 1, nearMisses: 0)])
+    let comparison = try #require(result.comparison)
+    #expect(comparison.new.isEmpty)
+    #expect(comparison.fixed.isEmpty)
+    #expect(comparison.needsRecording)
+    #expect(result.outcome == .passed)
+}
+
+@Test func onlyEqualPlacesAndNotesShareALine() {
+    func contrast(_ element: String, _ summary: String = "Contrast failed", measured: Double? = nil) -> Finding {
+        Finding(check: .contrast, summary: summary, detail: "", element: element, measuredContrast: measured)
+    }
+    let limit = String(repeating: "a", count: 30), over = String(repeating: "b", count: 31)
+    let text = report([contrast("One"), contrast(limit), contrast(over), contrast("Near", "Contrast nearly passed"),
+                       contrast("Five", measured: 5), contrast("Six", measured: 6)]).markdown()
+    #expect(text.contains("- `One`, `\(limit)`: Home (Light)\n"))
+    #expect(text.contains("- `\(over)`: Home (Light)\n"))
+    #expect(text.contains("- `Near`: Home (Light), near miss"))
+    #expect(text.contains("- `Five`: Home (Light), measured 5.0:1"))
+    #expect(text.contains("- `Six`: Home (Light), measured 6.0:1"))
+
+    var twoTasks = report([])
+    twoTasks.screens = [("First", "One"), ("Second", "Two")].map { task, element in
+        ScreenResult(task: task, screen: "Home", configuration: .standard, findings: [contrast(element)], width: 400, height: 800)
+    }
+    #expect(twoTasks.markdown().contains("- `One`: Home (Light)\n- `Two`: Home (Light)"))
+}
+
+@Test func shortNamesInTheSamePlacesShareALine() {
+    func clipped(_ element: String?, identifier: String? = nil) -> Finding {
+        Finding(check: .textClipped, summary: "", detail: "", element: element, identifier: identifier)
+    }
+    let long = "A sentence that is long enough to need its own line"
+    let first = [clipped("One"), clipped(long), clipped("Two"), clipped("Three", identifier: "three"), clipped("Everywhere"), clipped(nil)]
+    let screens = [("Home", first), ("Profile", [clipped("Everywhere")])].map { screen, findings in
+        ScreenResult(task: "Task", screen: screen, configuration: .largeText, findings: findings, width: 400, height: 800)
+    }
+    let result = Report(app: "App", device: "iPhone", date: Date(timeIntervalSince1970: 0), claimed: [], screens: screens)
+    let lines = result.markdown().split(separator: "\n").map(String.init)
+    let place = ": Home (Large text (AX3))"
+    #expect(lines.contains("### Text is cut off at large sizes (6)"))
+    #expect(lines.contains("- `One`, `Two`" + place))
+    #expect(lines.contains("- `\(long)`" + place))
+    #expect(lines.contains("- `Three`, identifier `three`" + place))
+    #expect(lines.contains("- `Everywhere`: Home · Profile (Large text (AX3))"))
+    #expect(lines.contains("- 1 unnamed element" + place))
+}

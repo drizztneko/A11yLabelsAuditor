@@ -44,6 +44,8 @@ public struct Finding: Codable, Hashable, Sendable {
         case amount
         /// Text that Apple's audit saw somewhere on the screen, without saying where.
         case noLocation
+        /// Emoji work as pictures: Apple's audit calls them cut off even when they are whole.
+        case emoji
 
         /// Each check has at most one kind of doubt.
         var check: Check {
@@ -51,6 +53,7 @@ public struct Finding: Codable, Hashable, Sendable {
             case .enoughContrast: .contrast
             case .amount: .elementDescription
             case .noLocation: .elementDetection
+            case .emoji: .textClipped
             }
         }
 
@@ -65,6 +68,8 @@ public struct Finding: Codable, Hashable, Sendable {
             case .noLocation:
                 "Apple’s audit sees text that VoiceOver may miss, without saying where. It is common on maps. "
                     + "Go through the screen with VoiceOver and check that it reads all the text that matters."
+            case .emoji:
+                "Apple’s audit reports emoji that are cut off, but it often does so when they are whole. Check them on the screenshot."
             }
         }
     }
@@ -75,6 +80,7 @@ public struct Finding: Codable, Hashable, Sendable {
         // Apple's wording. If it ever changes, these count as clear failures, which is the safe side.
         case .elementDescription where summary.localizedCaseInsensitiveContains("not human-readable") && isAmount: .amount
         case .elementDetection where element == nil && identifier == nil && frame == nil: .noLocation
+        case .textClipped where isEmoji: .emoji
         default: nil
         }
     }
@@ -109,8 +115,11 @@ public struct Finding: Codable, Hashable, Sendable {
     }
 
     /// Text contrast is meaningless for emoji, which bring their own colors.
-    public var isEmojiContrast: Bool {
-        guard check == .contrast, let element else { return false }
+    public var isEmojiContrast: Bool { check == .contrast && isEmoji }
+
+    /// Whether the name is only emoji.
+    private var isEmoji: Bool {
+        guard let element else { return false }
         let visible = element.filter { !$0.isWhitespace }
         return !visible.isEmpty && visible.allSatisfy { character in
             character.unicodeScalars.contains {
@@ -277,7 +286,7 @@ public struct Report: Codable, Sendable {
     /// Findings without repeats: the same problem seen in another configuration or scroll position counts once.
     public var issues: [Issue] { Report.issues(from: occurrences) }
 
-    /// Results that Apple's audit reports and the screenshot contradicts. They are not in `issues`.
+    /// Results that may be wrong or cannot be acted on: see `Finding.Doubt`. They are not in `issues`.
     public var doubtful: [Issue] { Report.issues(from: doubtfulOccurrences) }
 
     var doubtfulOccurrences: [Occurrence] { occurrences(where: \.isDoubtful) }

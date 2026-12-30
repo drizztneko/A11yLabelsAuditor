@@ -123,6 +123,7 @@ extension Report {
             case .enoughContrast: String(format: " (to review: the screenshot shows %.1f:1)", finding.measuredContrast ?? 0)
             case .amount: " (to review: it is an amount)"
             case .noLocation: " (to review: no location)"
+            case .emoji: " (to review: it is an emoji)"
             case nil: nil
             }
             return "<li><strong>\(esc(finding.summary))</strong>\(doubt ?? "")"
