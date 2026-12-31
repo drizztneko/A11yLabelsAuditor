@@ -106,6 +106,8 @@ On a new simulator, a UI test can ask for dark mode and get no visible change (s
 Scripts/prepare-simulator.sh <device id>
 ```
 
+A system alert, such as a permission request, covers the app and stays there for the next tests. A11yLabelsAuditor stops with an error that says which one. Give the permission first with `xcrun simctl privacy <device id> grant <service> <bundle id>`, or answer the alert in the test, the only way for notifications.
+
 Apple's audit can also time out on a slow runner. A11yLabelsAuditor tries three times on each screen and then stops with an error that says so. It never counts a screen that could not be audited as clean.
 
 ## Development

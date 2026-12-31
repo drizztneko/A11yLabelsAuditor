@@ -44,6 +44,7 @@ final class AccessibilityLabelTests: XCTestCase {
 - **Scroll and `check` again** to cover content below the fold. Give each position its own name.
 - **Prefer accessibility identifiers** to visible text, which changes with the language. Adding identifiers does not change the app for its users.
 - **Do not touch production data.** Prefer sample data behind a launch argument inside `#if DEBUG`, with no network. If a real backend is unavoidable, ask a person for a dedicated test account and only read data.
+- **Deal with permission requests before `check`.** A system alert covers the app and stops the audit. Use `xcrun simctl privacy <device id> grant <service> <bundle id>` before the test, or answer the alert in it: notification requests can only be answered.
 - **Never put credentials in the code.** Pass them with `TEST_RUNNER_<NAME>` and read `<NAME>` from the environment.
 - **Do not depend on what an earlier run left behind**, such as an open session. Run the scheme twice in a row on the same simulator to prove it.
 - **Leave `claiming` empty** until a person has done the manual checks for a label. You cannot do them.

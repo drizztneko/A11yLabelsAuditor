@@ -264,8 +264,15 @@ public final class LabelAudit {
         do {
             // Audits can time out on a busy machine, such as a shared CI runner. Give it time to recover.
             try retrying(waits: [2, 10], runAudit)
-        } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 {
-            throw LabelAuditError.auditTimedOut(screen: screen)
+        } catch {
+            // Apple's audit cannot reach an app behind a system alert, and its error does not say so.
+            let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if alert.exists { throw LabelAuditError.coveredBySystemAlert(screen: screen, alert: alert.label) }
+            let cause = error as NSError
+            if cause.domain == "com.apple.xcode.xctest.accessibilityAudit", cause.code == -56 {
+                throw LabelAuditError.auditTimedOut(screen: screen)
+            }
+            throw error
         }
         let coveredByBar = removeMisleading(&findings)
         if findings.contains(where: { $0.check == .contrast }) {
@@ -314,6 +321,7 @@ public enum LabelAuditError: Error, CustomStringConvertible {
     case baselineUnreadable(String, reason: String)
     case duplicateName(String)
     case auditTimedOut(screen: String)
+    case coveredBySystemAlert(screen: String, alert: String)
 
     public var description: String {
         switch self {
@@ -324,6 +332,10 @@ public enum LabelAuditError: Error, CustomStringConvertible {
             "Apple's audit did not finish on \"\(screen)\" after three attempts, so it has no result. "
                 + "The device is probably too busy: run the test again with fewer things running at once. "
                 + "If it always happens on this screen, the screen may be too complex or never stop changing."
+        case .coveredBySystemAlert(let screen, let alert):
+            "A system alert covers the app on \"\(screen)\", so it could not be audited: \"\(alert)\". "
+                + "It stays on screen for the next tests too. Give the permission before the test with "
+                + "xcrun simctl privacy <device id> grant <service> <bundle id>, or answer the alert in the test before calling check."
         case .duplicateName(let name):
             "Another audit already uses the name \"\(name)\" or one that gives the same file name. Give each audit its own."
         case .baselineUnreadable(let path, let reason):
