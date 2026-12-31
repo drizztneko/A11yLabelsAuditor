@@ -49,7 +49,7 @@ final class AccessibilityLabelTests: XCTestCase {
 - No se tienen en cuenta el contraste de los emojis ni el contenido que queda detrás de una barra de pestañas flotante, porque la auditoría de Apple da resultados engañosos en esos casos. Para cubrir el contenido oculto, desplaza la pantalla y vuelve a llamar a `check`.
 - Si tu app dibuja su propia barra flotante, indica sus botones y tampoco se tendrán en cuenta el contraste ni el texto cortado que queden detrás. El informe dice cuántos resultados se dejan fuera: `LabelAudit(app: app, name: "Mi app", floatingBar: [app.buttons["Inicio"], app.buttons["Ajustes"]])`.
 - El resumen separa los fallos claros de los casi aprobados (*near misses*): contraste justo por debajo de lo que acepta la auditoría de Apple. Ambos hacen fallar el test.
-- A veces la auditoría de Apple avisa de poco contraste donde hay suficiente, por ejemplo en algunos botones de cristal. Si la captura muestra al menos 4,5:1, el resultado va a una lista aparte, «to review», con un recuadro discontinuo. No hace fallar el test, pero la etiqueta tampoco aparece como limpia: tiene que mirarlo una persona. Cuenta la parte más clara del elemento, así que ahí pueden acabar problemas reales en filas con varios textos, textos de dos colores y degradados. A la misma lista van las cantidades, como `-$238.05`, que la auditoría considera ilegibles, y los textos de los que avisa sin decir dónde están, como en los mapas.
+- A veces la auditoría de Apple avisa de poco contraste donde hay suficiente, por ejemplo en algunos botones de cristal. Si la captura muestra al menos 4,5:1, el resultado va a una lista aparte, «to review», con un recuadro discontinuo. No hace fallar el test, pero la etiqueta tampoco aparece como limpia: tiene que mirarlo una persona. Cuenta la parte más clara del elemento, así que ahí pueden acabar problemas reales en filas con varios textos, textos de dos colores y degradados. A la misma lista van las cantidades, como `-$238.05`, que la auditoría considera ilegibles, los textos de los que avisa sin decir dónde están, como en los mapas, y los emojis que da por cortados, que muchas veces se ven enteros. Antes de iOS 26 van también los avisos de tamaño de texto sin posición, que la auditoría da en listas que están bien: con iOS 26 o posterior los resultados son mejores.
 - El informe avisa si dos pantallas se ven iguales o si una tiene otra barra de navegación según la configuración: suele indicar que un paso no llegó a donde debía. Es habitual en apps que se reabren donde las dejaste.
 - Pon a cada auditoría un nombre propio: los archivos del informe se llaman como ella, y un nombre repetido hace fallar el test.
 - `ignore` descarta falsos positivos conocidos: `ignore: { $0.check == .contrast && $0.element == "Logo" }`.
@@ -74,6 +74,8 @@ try audit.finish(in: self, enforcing: .new(baseline: "main-baseline.json"))
 ```
 
 Grábala una vez en un simulador con `TEST_RUNNER_A11Y_LABELS_RECORD=1`, revisa el archivo y súbelo junto al test. Quita las entradas a medida que las arregles. Un fallo es nuevo si aparece en otra pantalla, en otra configuración o en más elementos de los grabados. Los números de los textos se ignoran, para que un contador no parezca un fallo nuevo. La lista nunca justifica una etiqueta declarada.
+
+La auditoría de Apple encuentra algunos fallos solo en algunas ejecuciones. Si el informe dice "No longer found" de uno que sigue ahí, añade a mano `"intermittent": true` a su entrada: el informe Markdown la muestra aparte y se conserva al grabar de nuevo. Nunca oculta un fallo que no esté en la lista, pero la entrada sigue aceptada hasta que la quites.
 
 Lo que no puede ver: si se arregla un elemento y aparece otro en el mismo lugar, y solo se distinguen por un número o ninguno tiene nombre, cuenta como el mismo fallo. Sigue apareciendo en "Known issues" con su posición.
 
@@ -103,6 +105,8 @@ En un simulador nuevo, un test de UI puede pedir el modo oscuro sin que cambie n
 ```sh
 Scripts/prepare-simulator.sh <id del simulador>
 ```
+
+Un aviso del sistema, como una petición de permiso, tapa la app y sigue ahí en los tests siguientes. A11yLabelsAuditor se detiene con un error que dice cuál es. Concede antes el permiso con `xcrun simctl privacy <id del simulador> grant <servicio> <id de la app>`, o responde al aviso en el test, la única forma con las notificaciones.
 
 La auditoría de Apple también puede agotar el tiempo en una máquina lenta. A11yLabelsAuditor lo intenta tres veces en cada pantalla y después se detiene con un error que lo explica. Nunca da por buena una pantalla que no se pudo auditar.
 

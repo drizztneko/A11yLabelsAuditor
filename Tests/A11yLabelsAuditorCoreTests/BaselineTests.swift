@@ -182,3 +182,105 @@ private func unnamed(_ x: Double) -> Finding {
     #expect(result.issues.map(\.count) == [2])
     #expect(result.issues.map(\.frames.count) == [2])
 }
+
+private func marked(_ baseline: Baseline) -> Baseline {
+    var copy = baseline
+    for index in copy.issues.indices { copy.issues[index].intermittent = true }
+    return copy
+}
+
+@Test func intermittentEntriesAreNotReportedAsFixed() throws {
+    // Names included, because the ones that come and go often have none.
+    for element in ["A", nil] {
+        let baseline = marked(Baseline(recording: report([contrast(element)])))
+        let missing = report([], baseline: baseline)
+        let comparison = try #require(missing.comparison)
+        #expect(comparison.fixed.isEmpty)
+        #expect(comparison.notSeen.count == 1)
+        #expect(missing.outcome == .passed)
+        #expect(missing.markdown().contains("## Intermittent, not found this time"))
+        #expect(!missing.markdown().contains("## No longer found"))
+
+        let found = report([contrast(element)], baseline: baseline)
+        #expect(found.comparison?.notSeen.isEmpty == true)
+        #expect(found.outcome == .passed)
+    }
+}
+
+@Test func intermittentEntriesDoNotHideNewIssues() {
+    let failure = marked(Baseline(recording: report([contrast("A")])))
+    #expect(report([contrast("B")], baseline: failure).outcome == .failed)
+    #expect(report([contrast("A"), contrast("A")], baseline: failure).outcome == .failed)
+    #expect(report([contrast("A")], claimed: [.sufficientContrast], baseline: failure).outcome == .failed)
+    let nearMiss = marked(Baseline(recording: report([contrast("A", near: true)])))
+    #expect(report([contrast("A")], baseline: nearMiss).outcome == .failed)
+}
+
+@Test func intermittentEntriesOfScreensNotAuditedShowAsNoLongerFound() throws {
+    var baseline = marked(Baseline(recording: report([contrast("A")])))
+    baseline.issues[0].screen = "Old name"
+    let comparison = try #require(report([], baseline: baseline).comparison)
+    #expect(comparison.fixed.count == 1)
+    #expect(comparison.notSeen.isEmpty)
+    #expect(Baseline(recording: report([]), keeping: baseline).issues.isEmpty)
+}
+
+@Test func aPlaceIsIntermittentOnlyIfAllItsEntriesAre() throws {
+    var baseline = marked(Baseline(recording: report([contrast("A")])))
+    var other = baseline.issues[0]
+    other.intermittent = nil
+    baseline.issues.append(other)
+    let comparison = try #require(report([], baseline: baseline).comparison)
+    #expect(comparison.fixed.count == 2)
+    #expect(comparison.notSeen.isEmpty)
+}
+
+@Test func recordingAgainKeepsIntermittentEntries() {
+    let old = Baseline(recording: report([contrast("A"), contrast("B")]))
+    #expect(Baseline(recording: report([contrast("C")]), keeping: old).issues.map(\.element) == ["C"])
+
+    var one = old
+    one.issues[0].intermittent = true
+    let kept = Baseline(recording: report([contrast("C")]), keeping: one)
+    #expect(kept.issues.map(\.element) == ["A", "C"])
+    #expect(kept.issues.map(\.intermittent) == [true, nil])
+
+    // A failure before and a near miss now is still one element: accepting two would hide another one.
+    let seen = Baseline(recording: report([contrast("A", near: true)]), keeping: one)
+    #expect(seen.issues.map(\.failures) == [1])
+    #expect(seen.issues.map(\.nearMisses) == [0])
+    #expect(seen.issues.map(\.intermittent) == [true])
+}
+
+@Test func recordingAgainDropsIntermittentEntriesThatAreNowDoubtful() throws {
+    let baseline = marked(Baseline(recording: report([contrast("A")])))
+    var doubtful = contrast("A")
+    doubtful.measuredContrast = 7
+    #expect(report([doubtful], baseline: baseline).comparison?.needsRecording == true)
+    let recorded = Baseline(recording: report([doubtful]), keeping: baseline)
+    #expect(recorded.issues.isEmpty)
+    // Two accepted and one of them doubtful now: the other stays, and recording once is enough.
+    let two = marked(Baseline(recording: report([contrast("A"), contrast("A")])))
+    let again = Baseline(recording: report([doubtful]), keeping: two)
+    #expect(again.issues.map(\.failures) == [1])
+    #expect(report([doubtful], baseline: again).comparison?.needsRecording == false)
+}
+
+@Test func theMarkIsOptionalInTheFile() throws {
+    let plain = Baseline(recording: report([contrast("A")]))
+    let json = try JSONEncoder().encode(plain)
+    #expect(!String(decoding: json, as: UTF8.self).contains("intermittent"))
+    let read = try JSONDecoder().decode(Baseline.self, from: json)
+    #expect(read.issues == plain.issues)
+    #expect(try JSONDecoder().decode(Baseline.self, from: JSONEncoder().encode(marked(plain))).issues[0].intermittent == true)
+}
+
+@Test func recordingAgainRemembersDoubtfulResultsOfIntermittentEntries() {
+    var doubtful = contrast("A")
+    doubtful.measuredContrast = 7
+    let first = marked(Baseline(recording: report([contrast("A"), doubtful])))
+    #expect(first.issues.map(\.doubtful) == [1])
+    let second = Baseline(recording: report([]), keeping: first) // Neither is seen this time.
+    #expect(second.issues.map(\.doubtful) == [1])
+    #expect(report([contrast("A"), doubtful], baseline: second).outcome == .passed)
+}

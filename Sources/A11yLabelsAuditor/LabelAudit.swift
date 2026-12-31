@@ -106,21 +106,25 @@ public final class LabelAudit {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        var missingBaseline: String?
+        var baselineError: LabelAuditError?
         report.baseline = nil
         report.mode = enforcing == .none ? .reportOnly : .all
         if case .new(let baseline) = enforcing {
             let url = URL(filePath: "\(file)").deletingLastPathComponent().appending(path: baseline)
-            if environment["A11Y_LABELS_RECORD"] == "1" {
-                try encoder.encode(Baseline(recording: report)).write(to: url)
-                report.mode = .baselineRecorded
-            } else {
-                report.mode = .baseline
-            }
-            if let data = try? Data(contentsOf: url) {
-                report.baseline = try JSONDecoder().decode(Baseline.self, from: data)
-            } else {
-                missingBaseline = url.path(percentEncoded: false)
+            do {
+                let isRecording = environment["A11Y_LABELS_RECORD"] == "1"
+                if isRecording {
+                    // Read it first: it may have entries marked by hand, which must not be lost.
+                    let previous = try readBaseline(at: url)
+                    try encoder.encode(Baseline(recording: report, keeping: previous)).write(to: url)
+                }
+                guard let known = try readBaseline(at: url) else {
+                    throw LabelAuditError.baselineNotFound(url.path(percentEncoded: false))
+                }
+                report.baseline = known
+                report.mode = isRecording ? .baselineRecorded : .baseline
+            } catch let error as LabelAuditError {
+                baselineError = error
                 report.mode = .baselineMissing
             }
         }
@@ -145,8 +149,8 @@ public final class LabelAudit {
                 try data.write(to: output.appending(path: "\(report.fileName).\(URL(filePath: name).pathExtension)"))
             }
         }
-        // Only now, so that the reports are there to review before recording it.
-        if let missingBaseline { throw LabelAuditError.baselineNotFound(missingBaseline) }
+        // Only now, so that the reports are there to review.
+        if let baselineError { throw baselineError }
         if report.screens.isEmpty {
             XCTFail("No screen was audited. Call check in every task.", file: file, line: line)
         }
@@ -160,6 +164,16 @@ public final class LabelAudit {
             let list = blocking.prefix(5).map { "\($0.check.title): \($0.element ?? "\($0.count) on \($0.screens[0])")" }.joined(separator: "; ")
             XCTFail("\(count) \(report.baseline == nil ? "" : "new ")accessibility \(count == 1 ? "issue" : "issues")\(report.baseline == nil ? "" : " since the baseline"): \(list)\(blocking.count > 5 ? "…" : ".") "
                 + "See a11y-labels.md in the test attachments.", file: file, line: line)
+        }
+    }
+
+    /// `nil` if there is no file.
+    private func readBaseline(at url: URL) throws -> Baseline? {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
+        do {
+            return try JSONDecoder().decode(Baseline.self, from: Data(contentsOf: url))
+        } catch {
+            throw LabelAuditError.baselineUnreadable(url.path(percentEncoded: false), reason: "\(error)")
         }
     }
 
@@ -250,8 +264,15 @@ public final class LabelAudit {
         do {
             // Audits can time out on a busy machine, such as a shared CI runner. Give it time to recover.
             try retrying(waits: [2, 10], runAudit)
-        } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 {
-            throw LabelAuditError.auditTimedOut(screen: screen)
+        } catch {
+            // Apple's audit cannot reach an app behind a system alert, and its error does not say so.
+            let alert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if alert.exists { throw LabelAuditError.coveredBySystemAlert(screen: screen, alert: alert.label) }
+            let cause = error as NSError
+            if cause.domain == "com.apple.xcode.xctest.accessibilityAudit", cause.code == -56 {
+                throw LabelAuditError.auditTimedOut(screen: screen)
+            }
+            throw error
         }
         let coveredByBar = removeMisleading(&findings)
         if findings.contains(where: { $0.check == .contrast }) {
@@ -297,8 +318,10 @@ private extension LabelAudit.Look {
 public enum LabelAuditError: Error, CustomStringConvertible {
     case darkModeNotApplied
     case baselineNotFound(String)
+    case baselineUnreadable(String, reason: String)
     case duplicateName(String)
     case auditTimedOut(screen: String)
+    case coveredBySystemAlert(screen: String, alert: String)
 
     public var description: String {
         switch self {
@@ -309,8 +332,15 @@ public enum LabelAuditError: Error, CustomStringConvertible {
             "Apple's audit did not finish on \"\(screen)\" after three attempts, so it has no result. "
                 + "The device is probably too busy: run the test again with fewer things running at once. "
                 + "If it always happens on this screen, the screen may be too complex or never stop changing."
+        case .coveredBySystemAlert(let screen, let alert):
+            "A system alert covers the app on \"\(screen)\", so it could not be audited: \"\(alert)\". "
+                + "It stays on screen for the next tests too. Give the permission before the test with "
+                + "xcrun simctl privacy <device id> grant <service> <bundle id>, or answer the alert in the test before calling check."
         case .duplicateName(let name):
             "Another audit already uses the name \"\(name)\" or one that gives the same file name. Give each audit its own."
+        case .baselineUnreadable(let path, let reason):
+            "The baseline at \(path) cannot be read, so it was neither used nor replaced. "
+                + "Fix it, or delete it to record it from scratch. \(reason)"
         case .baselineNotFound(let path):
             "There is no baseline at \(path). Review the current issues, then record them on a simulator "
                 + "by running the test once with TEST_RUNNER_A11Y_LABELS_RECORD=1."
@@ -356,6 +386,10 @@ private extension Finding {
         }
         self.init(check: check, summary: issue.compactDescription, detail: issue.detailedDescription,
                   element: name, identifier: identifier, frame: rect)
+        if check == .dynamicType || check == .textClipped, element == nil, frame == nil {
+            // 19, because tests built with an older SDK can see iOS 26 as 19. There is no real iOS 19.
+            if #unavailable(iOS 19) { isFromOldSystem = true }
+        }
     }
 }
 

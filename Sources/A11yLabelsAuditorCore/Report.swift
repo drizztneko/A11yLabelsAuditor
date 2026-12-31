@@ -28,12 +28,15 @@ public struct Finding: Codable, Hashable, Sendable {
     public var frame: Rect?
     /// Contrast measured on the screenshot, for contrast findings.
     public var measuredContrast: Double?
+    /// Set for text size results without a location before iOS 26, where Apple's audit gives them for lists that are fine.
+    public var isFromOldSystem: Bool?
 
     public init(check: Check, summary: String, detail: String, element: String? = nil,
-                identifier: String? = nil, frame: Rect? = nil, measuredContrast: Double? = nil) {
+                identifier: String? = nil, frame: Rect? = nil, measuredContrast: Double? = nil, isFromOldSystem: Bool? = nil) {
         self.check = check; self.summary = summary; self.detail = detail
         self.element = element; self.identifier = identifier; self.frame = frame
         self.measuredContrast = measuredContrast
+        self.isFromOldSystem = isFromOldSystem
     }
 
     /// Why Apple's result may be wrong or cannot be acted on. A person has to look: it never fails the test.
@@ -44,15 +47,10 @@ public struct Finding: Codable, Hashable, Sendable {
         case amount
         /// Text that Apple's audit saw somewhere on the screen, without saying where.
         case noLocation
-
-        /// Each check has at most one kind of doubt.
-        var check: Check {
-            switch self {
-            case .enoughContrast: .contrast
-            case .amount: .elementDescription
-            case .noLocation: .elementDetection
-            }
-        }
+        /// Emoji work as pictures: Apple's audit calls them cut off even when they are whole.
+        case emoji
+        /// Text size results without a location, before iOS 26.
+        case oldSystem
 
         var explanation: String {
             switch self {
@@ -65,6 +63,12 @@ public struct Finding: Codable, Hashable, Sendable {
             case .noLocation:
                 "Apple’s audit sees text that VoiceOver may miss, without saying where. It is common on maps. "
                     + "Go through the screen with VoiceOver and check that it reads all the text that matters."
+            case .emoji:
+                "Apple’s audit reports emoji that are cut off, but it often does so when they are whole. "
+                    + "Check them on the screenshot, above all several in a row: the last ones may be missing."
+            case .oldSystem:
+                "Before iOS 26, Apple’s audit reports text that is cut off or does not follow the text size in lists where it is fine, "
+                    + "without saying where. Look at the large text screenshots, or run the audit on iOS 26 or later."
             }
         }
     }
@@ -75,6 +79,10 @@ public struct Finding: Codable, Hashable, Sendable {
         // Apple's wording. If it ever changes, these count as clear failures, which is the safe side.
         case .elementDescription where summary.localizedCaseInsensitiveContains("not human-readable") && isAmount: .amount
         case .elementDetection where element == nil && identifier == nil && frame == nil: .noLocation
+        case .textClipped where isEmoji: .emoji
+        // Later systems also give results without a location, but there they have been real.
+        case .dynamicType, .textClipped:
+            isFromOldSystem == true && element == nil && identifier == nil && frame == nil ? .oldSystem : nil
         default: nil
         }
     }
@@ -109,8 +117,11 @@ public struct Finding: Codable, Hashable, Sendable {
     }
 
     /// Text contrast is meaningless for emoji, which bring their own colors.
-    public var isEmojiContrast: Bool {
-        guard check == .contrast, let element else { return false }
+    public var isEmojiContrast: Bool { check == .contrast && isEmoji }
+
+    /// Whether the name is only emoji.
+    private var isEmoji: Bool {
+        guard let element else { return false }
         let visible = element.filter { !$0.isWhitespace }
         return !visible.isEmpty && visible.allSatisfy { character in
             character.unicodeScalars.contains {
@@ -177,6 +188,7 @@ struct Occurrence {
     var frame: Rect?
     var isNearMiss: Bool
     var measuredContrast: Double?
+    var doubt: Finding.Doubt?
 }
 
 /// One problem to fix, however many screens and configurations it was seen in.
@@ -196,6 +208,8 @@ public struct Issue: Sendable {
     public var isNearMiss: Bool
     /// The lowest contrast measured on the screenshots, for contrast issues.
     public var measuredContrast: Double?
+    /// Why it is only to review. `nil` for issues.
+    public var doubt: Finding.Doubt?
 }
 
 extension [Issue] {
@@ -267,7 +281,7 @@ public struct Report: Codable, Sendable {
                     result[index].isNearMiss = result[index].isNearMiss && finding.isNearMiss
                 } else {
                     result.append(Occurrence(place: place, frame: finding.frame, isNearMiss: finding.isNearMiss,
-                                             measuredContrast: finding.measuredContrast))
+                                             measuredContrast: finding.measuredContrast, doubt: finding.doubt))
                 }
             }
             return result
@@ -277,7 +291,7 @@ public struct Report: Codable, Sendable {
     /// Findings without repeats: the same problem seen in another configuration or scroll position counts once.
     public var issues: [Issue] { Report.issues(from: occurrences) }
 
-    /// Results that Apple's audit reports and the screenshot contradicts. They are not in `issues`.
+    /// Results that may be wrong or cannot be acted on: see `Finding.Doubt`. They are not in `issues`.
     public var doubtful: [Issue] { Report.issues(from: doubtfulOccurrences) }
 
     var doubtfulOccurrences: [Occurrence] { occurrences(where: \.isDoubtful) }
@@ -297,7 +311,7 @@ public struct Report: Codable, Sendable {
             let place = occurrence.place
             // Without a name, the screen is the only thing that tells two problems apart.
             let isUnnamed = place.element == nil && place.identifier == nil
-            let key = [place.task, place.check.rawValue, place.element, place.identifier, isUnnamed ? place.screen : nil]
+            let key = [place.task, place.check.rawValue, place.element, place.identifier, isUnnamed ? place.screen : nil, occurrence.doubt?.rawValue]
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(occurrence)
         }
@@ -316,7 +330,7 @@ public struct Report: Codable, Sendable {
             return Issue(task: first.task, check: first.check, element: first.element, identifier: first.identifier,
                          count: count, frames: fullest.compactMap(\.frame),
                          screens: screens, configurations: configurations, isNearMiss: group.allSatisfy(\.isNearMiss),
-                         measuredContrast: group.compactMap(\.measuredContrast).min())
+                         measuredContrast: group.compactMap(\.measuredContrast).min(), doubt: group[0].doubt)
         }
     }
 
@@ -360,7 +374,7 @@ public struct Report: Codable, Sendable {
 
     /// Shown at the top of the reports, because the test can pass despite it and one of these texts can be a serious problem.
     var voiceOverWarning: String? {
-        let found = doubtful.filter { $0.check == Finding.Doubt.noLocation.check }
+        let found = doubtful.filter { $0.doubt == .noLocation }
         guard !found.isEmpty else { return nil }
         var screens: [String] = []
         for screen in found.flatMap(\.screens) where !screens.contains(screen) { screens.append(screen) }
