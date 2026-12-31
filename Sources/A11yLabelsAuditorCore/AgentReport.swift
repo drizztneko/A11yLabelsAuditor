@@ -38,10 +38,11 @@ extension Report {
         if !doubtful.isEmpty {
             lines += ["", "## To review", "", "Results that may be wrong. They do not fail the test. A person has to look at each one."]
             for doubt in Finding.Doubt.allCases {
-                let found = doubtful.filter { $0.check == doubt.check }
+                let found = doubtful.filter { $0.doubt == doubt }
                 guard !found.isEmpty else { continue }
                 lines += ["", "\(doubt.explanation)", ""] + list(found) { issue in
-                    issue.measuredContrast.map { String(format: ", measured %.1f:1", $0) } ?? ""
+                    // The only doubt that covers two checks.
+                    doubt == .oldSystem ? ", \(issue.check.title)" : issue.measuredContrast.map { String(format: ", measured %.1f:1", $0) } ?? ""
                 }
             }
         }

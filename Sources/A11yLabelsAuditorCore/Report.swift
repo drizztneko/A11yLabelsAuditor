@@ -28,12 +28,15 @@ public struct Finding: Codable, Hashable, Sendable {
     public var frame: Rect?
     /// Contrast measured on the screenshot, for contrast findings.
     public var measuredContrast: Double?
+    /// Set for text size results without a location before iOS 26, where Apple's audit gives them for lists that are fine.
+    public var isFromOldSystem: Bool?
 
     public init(check: Check, summary: String, detail: String, element: String? = nil,
-                identifier: String? = nil, frame: Rect? = nil, measuredContrast: Double? = nil) {
+                identifier: String? = nil, frame: Rect? = nil, measuredContrast: Double? = nil, isFromOldSystem: Bool? = nil) {
         self.check = check; self.summary = summary; self.detail = detail
         self.element = element; self.identifier = identifier; self.frame = frame
         self.measuredContrast = measuredContrast
+        self.isFromOldSystem = isFromOldSystem
     }
 
     /// Why Apple's result may be wrong or cannot be acted on. A person has to look: it never fails the test.
@@ -46,16 +49,8 @@ public struct Finding: Codable, Hashable, Sendable {
         case noLocation
         /// Emoji work as pictures: Apple's audit calls them cut off even when they are whole.
         case emoji
-
-        /// Each check has at most one kind of doubt.
-        var check: Check {
-            switch self {
-            case .enoughContrast: .contrast
-            case .amount: .elementDescription
-            case .noLocation: .elementDetection
-            case .emoji: .textClipped
-            }
-        }
+        /// Text size results without a location, before iOS 26.
+        case oldSystem
 
         var explanation: String {
             switch self {
@@ -71,6 +66,9 @@ public struct Finding: Codable, Hashable, Sendable {
             case .emoji:
                 "Apple’s audit reports emoji that are cut off, but it often does so when they are whole. "
                     + "Check them on the screenshot, above all several in a row: the last ones may be missing."
+            case .oldSystem:
+                "Before iOS 26, Apple’s audit reports text that is cut off or does not follow the text size in lists where it is fine, "
+                    + "without saying where. Look at the large text screenshots, or run the audit on iOS 26 or later."
             }
         }
     }
@@ -82,6 +80,9 @@ public struct Finding: Codable, Hashable, Sendable {
         case .elementDescription where summary.localizedCaseInsensitiveContains("not human-readable") && isAmount: .amount
         case .elementDetection where element == nil && identifier == nil && frame == nil: .noLocation
         case .textClipped where isEmoji: .emoji
+        // Later systems also give results without a location, but there they have been real.
+        case .dynamicType, .textClipped:
+            isFromOldSystem == true && element == nil && identifier == nil && frame == nil ? .oldSystem : nil
         default: nil
         }
     }
@@ -187,6 +188,7 @@ struct Occurrence {
     var frame: Rect?
     var isNearMiss: Bool
     var measuredContrast: Double?
+    var doubt: Finding.Doubt?
 }
 
 /// One problem to fix, however many screens and configurations it was seen in.
@@ -206,6 +208,8 @@ public struct Issue: Sendable {
     public var isNearMiss: Bool
     /// The lowest contrast measured on the screenshots, for contrast issues.
     public var measuredContrast: Double?
+    /// Why it is only to review. `nil` for issues.
+    public var doubt: Finding.Doubt?
 }
 
 extension [Issue] {
@@ -277,7 +281,7 @@ public struct Report: Codable, Sendable {
                     result[index].isNearMiss = result[index].isNearMiss && finding.isNearMiss
                 } else {
                     result.append(Occurrence(place: place, frame: finding.frame, isNearMiss: finding.isNearMiss,
-                                             measuredContrast: finding.measuredContrast))
+                                             measuredContrast: finding.measuredContrast, doubt: finding.doubt))
                 }
             }
             return result
@@ -307,7 +311,7 @@ public struct Report: Codable, Sendable {
             let place = occurrence.place
             // Without a name, the screen is the only thing that tells two problems apart.
             let isUnnamed = place.element == nil && place.identifier == nil
-            let key = [place.task, place.check.rawValue, place.element, place.identifier, isUnnamed ? place.screen : nil]
+            let key = [place.task, place.check.rawValue, place.element, place.identifier, isUnnamed ? place.screen : nil, occurrence.doubt?.rawValue]
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(occurrence)
         }
@@ -326,7 +330,7 @@ public struct Report: Codable, Sendable {
             return Issue(task: first.task, check: first.check, element: first.element, identifier: first.identifier,
                          count: count, frames: fullest.compactMap(\.frame),
                          screens: screens, configurations: configurations, isNearMiss: group.allSatisfy(\.isNearMiss),
-                         measuredContrast: group.compactMap(\.measuredContrast).min())
+                         measuredContrast: group.compactMap(\.measuredContrast).min(), doubt: group[0].doubt)
         }
     }
 
@@ -370,7 +374,7 @@ public struct Report: Codable, Sendable {
 
     /// Shown at the top of the reports, because the test can pass despite it and one of these texts can be a serious problem.
     var voiceOverWarning: String? {
-        let found = doubtful.filter { $0.check == Finding.Doubt.noLocation.check }
+        let found = doubtful.filter { $0.doubt == .noLocation }
         guard !found.isEmpty else { return nil }
         var screens: [String] = []
         for screen in found.flatMap(\.screens) where !screens.contains(screen) { screens.append(screen) }
