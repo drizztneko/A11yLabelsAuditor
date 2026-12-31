@@ -18,7 +18,7 @@ In Xcode, choose **File > Add Package Dependencies**, enter the URL below and ad
 https://github.com/drizztneko/A11yLabelsAuditor
 ```
 
-Use the rule **Up to Next Minor Version** from `0.2.0`. Before 1.0, a minor version can change how it is used; the [release notes](https://github.com/drizztneko/A11yLabelsAuditor/releases) say what.
+Use the rule **Up to Next Minor Version** from `0.3.0`. Before 1.0, a minor version can change how it is used; the [release notes](https://github.com/drizztneko/A11yLabelsAuditor/releases) say what.
 
 ## Usage
 
