@@ -60,8 +60,13 @@ jobs:
       - run: xcodebuild -version
       - run: swift test
       # Only the package: the demo has an asset catalog, which needs a simulator runtime that this image does not have.
+      # Not with xcodebuild: without that runtime, it sometimes finds no iOS destination.
       - name: Build the package for iOS
-        run: xcodebuild build -scheme A11yLabelsAuditor -destination 'generic/platform=iOS Simulator'
+        run: |
+          platform="$(xcrun --sdk iphonesimulator --show-sdk-platform-path)/Developer"
+          swift build --target A11yLabelsAuditor --scratch-path "$RUNNER_TEMP/ios" \
+            --triple arm64-apple-ios17.0-simulator --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            -Xswiftc -F"$platform/Library/Frameworks" -Xswiftc -I"$platform/usr/lib"
 
   xcode-16-demo:
     runs-on: macos-15
