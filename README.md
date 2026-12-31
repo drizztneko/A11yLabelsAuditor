@@ -18,7 +18,7 @@ In Xcode, choose **File > Add Package Dependencies**, enter the URL below and ad
 https://github.com/drizztneko/A11yLabelsAuditor
 ```
 
-Use the rule **Up to Next Minor Version** from `0.2.0`. Before 1.0, a minor version can change how it is used; the [release notes](https://github.com/drizztneko/A11yLabelsAuditor/releases) say what.
+Use the rule **Up to Next Minor Version** from `0.3.0`. Before 1.0, a minor version can change how it is used; the [release notes](https://github.com/drizztneko/A11yLabelsAuditor/releases) say what.
 
 ## Usage
 
@@ -49,7 +49,7 @@ final class AccessibilityLabelTests: XCTestCase {
 - Contrast of emoji and content behind a floating tab bar are left out, because Apple's audit measures them misleadingly. Scroll and `check` again to cover hidden content.
 - If your app draws its own floating bar, pass its buttons and contrast and cut-off text behind it are left out too. The report says how many results that hides: `LabelAudit(app: app, name: "My app", floatingBar: [app.buttons["Home"], app.buttons["Settings"]])`.
 - The summary separates clear failures from near misses, which are contrast just below what Apple's audit accepts. Both make the test fail.
-- Apple's audit sometimes reports low contrast where there is enough, such as on some glass buttons. If the screenshot shows at least 4.5:1, the result goes to a separate "to review" list with a dashed box. It does not fail the test, but the label is not shown as clean either: a person has to look. The clearest part of the element is what counts, so rows with several texts, text in two colors and gradients can end up there with a real problem. The same list takes amounts such as `-$238.05` that the audit calls unreadable, and text that it reports without saying where, as on maps.
+- Apple's audit sometimes reports low contrast where there is enough, such as on some glass buttons. If the screenshot shows at least 4.5:1, the result goes to a separate "to review" list with a dashed box. It does not fail the test, but the label is not shown as clean either: a person has to look. The clearest part of the element is what counts, so rows with several texts, text in two colors and gradients can end up there with a real problem. The same list takes amounts such as `-$238.05` that the audit calls unreadable, text that it reports without saying where, as on maps, and emoji that it calls cut off, which are often whole. Before iOS 26, it also takes text size results without a location, which the audit gives for lists that are fine: iOS 26 or later gives better results.
 - The report warns when two screens look the same or a screen has a different navigation bar in each configuration, which usually means that a step did not get where it should. Apps that reopen where you left them are a common cause.
 - Give each audit its own name: the report files are named after it, and a repeated name fails the test.
 - `ignore` drops known false positives: `ignore: { $0.check == .contrast && $0.element == "Logo" }`.
@@ -74,6 +74,8 @@ try audit.finish(in: self, enforcing: .new(baseline: "main-baseline.json"))
 ```
 
 Record it once on a simulator with `TEST_RUNNER_A11Y_LABELS_RECORD=1`, review the file and commit it next to the test. Remove entries as you fix them. An issue is new if it appears on another screen, in another configuration or on more elements than recorded. Numbers in element names are ignored, so counters do not look like new issues. A baseline never excuses a claimed label.
+
+Apple's audit finds some issues only on some runs. If the report says "No longer found" about one that is still there, add `"intermittent": true` to its entry by hand: the Markdown report lists it apart, and recording again keeps it. This never hides an issue that is not in the baseline, but the entry stays accepted until you remove it.
 
 What it cannot see: if one element is fixed and another appears in the same place, and only a number tells them apart or neither has a name, it counts as the same issue. It is still listed under "Known issues" with its position.
 
@@ -103,6 +105,8 @@ On a new simulator, a UI test can ask for dark mode and get no visible change (s
 ```sh
 Scripts/prepare-simulator.sh <device id>
 ```
+
+A system alert, such as a permission request, covers the app and stays there for the next tests. A11yLabelsAuditor stops with an error that says which one. Give the permission first with `xcrun simctl privacy <device id> grant <service> <bundle id>`, or answer the alert in the test, the only way for notifications.
 
 Apple's audit can also time out on a slow runner. A11yLabelsAuditor tries three times on each screen and then stops with an error that says so. It never counts a screen that could not be audited as clean.
 
