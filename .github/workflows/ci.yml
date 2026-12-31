@@ -48,3 +48,48 @@ jobs:
           name: report-${{ matrix.test }}
           path: ${{ runner.temp }}/report
           if-no-files-found: ignore
+
+  # The oldest Xcode that the README promises. These images are the last ones that include it.
+  xcode-16-build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.0.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcodebuild -version
+      - run: swift test
+      # Only the package: the demo has an asset catalog, which needs a simulator runtime that this image does not have.
+      - name: Build the package for iOS
+        run: xcodebuild build -scheme A11yLabelsAuditor -destination 'generic/platform=iOS Simulator'
+
+  xcode-16-demo:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [testBrokenVariantIsDetected, testFixedVariantKeepsItsClaims]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare a simulator
+        run: |
+          device=$(xcrun simctl list devices available --json | jq -r '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-18-")) | .value[]
+              | select(.name | startswith("iPhone"))] | last | .udid')
+          Scripts/prepare-simulator.sh "$device"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+      - name: Audit the demo app
+        env:
+          TEST_RUNNER_A11Y_LABELS_OUTPUT: ${{ runner.temp }}/report
+        run: |
+          xcodebuild test -project Demo/Demo.xcodeproj -scheme Demo -destination "id=$DEVICE" \
+            -only-testing:DemoUITests/LabelTests/${{ matrix.test }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: report-xcode-16-${{ matrix.test }}
+          path: ${{ runner.temp }}/report
+          if-no-files-found: ignore
