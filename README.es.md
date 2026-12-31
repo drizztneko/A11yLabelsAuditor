@@ -75,6 +75,8 @@ try audit.finish(in: self, enforcing: .new(baseline: "main-baseline.json"))
 
 Grábala una vez en un simulador con `TEST_RUNNER_A11Y_LABELS_RECORD=1`, revisa el archivo y súbelo junto al test. Quita las entradas a medida que las arregles. Un fallo es nuevo si aparece en otra pantalla, en otra configuración o en más elementos de los grabados. Los números de los textos se ignoran, para que un contador no parezca un fallo nuevo. La lista nunca justifica una etiqueta declarada.
 
+La auditoría de Apple encuentra algunos fallos solo en algunas ejecuciones. Si el informe dice "No longer found" de uno que sigue ahí, añade a mano `"intermittent": true` a su entrada: el informe Markdown la muestra aparte y se conserva al grabar de nuevo. Nunca oculta un fallo que no esté en la lista, pero la entrada sigue aceptada hasta que la quites.
+
 Lo que no puede ver: si se arregla un elemento y aparece otro en el mismo lugar, y solo se distinguen por un número o ninguno tiene nombre, cuenta como el mismo fallo. Sigue apareciendo en "Known issues" con su posición.
 
 Con `.none`, el informe Markdown indica `NOT ENFORCED` cuando hay fallos, para que un test que pasa no se confunda con un resultado limpio.

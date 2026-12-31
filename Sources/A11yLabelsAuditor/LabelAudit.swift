@@ -106,21 +106,25 @@ public final class LabelAudit {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        var missingBaseline: String?
+        var baselineError: LabelAuditError?
         report.baseline = nil
         report.mode = enforcing == .none ? .reportOnly : .all
         if case .new(let baseline) = enforcing {
             let url = URL(filePath: "\(file)").deletingLastPathComponent().appending(path: baseline)
-            if environment["A11Y_LABELS_RECORD"] == "1" {
-                try encoder.encode(Baseline(recording: report)).write(to: url)
-                report.mode = .baselineRecorded
-            } else {
-                report.mode = .baseline
-            }
-            if let data = try? Data(contentsOf: url) {
-                report.baseline = try JSONDecoder().decode(Baseline.self, from: data)
-            } else {
-                missingBaseline = url.path(percentEncoded: false)
+            do {
+                let isRecording = environment["A11Y_LABELS_RECORD"] == "1"
+                if isRecording {
+                    // Read it first: it may have entries marked by hand, which must not be lost.
+                    let previous = try readBaseline(at: url)
+                    try encoder.encode(Baseline(recording: report, keeping: previous)).write(to: url)
+                }
+                guard let known = try readBaseline(at: url) else {
+                    throw LabelAuditError.baselineNotFound(url.path(percentEncoded: false))
+                }
+                report.baseline = known
+                report.mode = isRecording ? .baselineRecorded : .baseline
+            } catch let error as LabelAuditError {
+                baselineError = error
                 report.mode = .baselineMissing
             }
         }
@@ -145,8 +149,8 @@ public final class LabelAudit {
                 try data.write(to: output.appending(path: "\(report.fileName).\(URL(filePath: name).pathExtension)"))
             }
         }
-        // Only now, so that the reports are there to review before recording it.
-        if let missingBaseline { throw LabelAuditError.baselineNotFound(missingBaseline) }
+        // Only now, so that the reports are there to review.
+        if let baselineError { throw baselineError }
         if report.screens.isEmpty {
             XCTFail("No screen was audited. Call check in every task.", file: file, line: line)
         }
@@ -160,6 +164,16 @@ public final class LabelAudit {
             let list = blocking.prefix(5).map { "\($0.check.title): \($0.element ?? "\($0.count) on \($0.screens[0])")" }.joined(separator: "; ")
             XCTFail("\(count) \(report.baseline == nil ? "" : "new ")accessibility \(count == 1 ? "issue" : "issues")\(report.baseline == nil ? "" : " since the baseline"): \(list)\(blocking.count > 5 ? "…" : ".") "
                 + "See a11y-labels.md in the test attachments.", file: file, line: line)
+        }
+    }
+
+    /// `nil` if there is no file.
+    private func readBaseline(at url: URL) throws -> Baseline? {
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
+        do {
+            return try JSONDecoder().decode(Baseline.self, from: Data(contentsOf: url))
+        } catch {
+            throw LabelAuditError.baselineUnreadable(url.path(percentEncoded: false), reason: "\(error)")
         }
     }
 
@@ -297,6 +311,7 @@ private extension LabelAudit.Look {
 public enum LabelAuditError: Error, CustomStringConvertible {
     case darkModeNotApplied
     case baselineNotFound(String)
+    case baselineUnreadable(String, reason: String)
     case duplicateName(String)
     case auditTimedOut(screen: String)
 
@@ -311,6 +326,9 @@ public enum LabelAuditError: Error, CustomStringConvertible {
                 + "If it always happens on this screen, the screen may be too complex or never stop changing."
         case .duplicateName(let name):
             "Another audit already uses the name \"\(name)\" or one that gives the same file name. Give each audit its own."
+        case .baselineUnreadable(let path, let reason):
+            "The baseline at \(path) cannot be read, so it was neither used nor replaced. "
+                + "Fix it, or delete it to record it from scratch. \(reason)"
         case .baselineNotFound(let path):
             "There is no baseline at \(path). Review the current issues, then record them on a simulator "
                 + "by running the test once with TEST_RUNNER_A11Y_LABELS_RECORD=1."

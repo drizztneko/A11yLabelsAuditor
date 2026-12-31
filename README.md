@@ -75,6 +75,8 @@ try audit.finish(in: self, enforcing: .new(baseline: "main-baseline.json"))
 
 Record it once on a simulator with `TEST_RUNNER_A11Y_LABELS_RECORD=1`, review the file and commit it next to the test. Remove entries as you fix them. An issue is new if it appears on another screen, in another configuration or on more elements than recorded. Numbers in element names are ignored, so counters do not look like new issues. A baseline never excuses a claimed label.
 
+Apple's audit finds some issues only on some runs. If the report says "No longer found" about one that is still there, add `"intermittent": true` to its entry by hand: the Markdown report lists it apart, and recording again keeps it. This never hides an issue that is not in the baseline, but the entry stays accepted until you remove it.
+
 What it cannot see: if one element is fixed and another appears in the same place, and only a number tells them apart or neither has a name, it counts as the same issue. It is still listed under "Known issues" with its position.
 
 With `.none`, the Markdown report says `NOT ENFORCED` when there are issues, so that a passing test is not mistaken for a clean result.

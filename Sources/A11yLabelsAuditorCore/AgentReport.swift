@@ -25,8 +25,12 @@ extension Report {
             lines += section("New issues", comparison.new, empty: "None.")
             lines += section("Known issues, already in the baseline", comparison.known, empty: "None.")
             if !comparison.fixed.isEmpty {
-                lines += ["", "## No longer found", "", "Confirm that the element was fixed rather than not reached, then remove these entries from the baseline or lower their counts.", ""]
-                lines += comparison.fixed.map { "- \($0.check.title): \($0.element.map(code) ?? "unnamed element"), \(inline($0.screen)) (\($0.configuration.title))" }
+                lines += ["", "## No longer found", "", "Confirm that the element was fixed rather than not reached, then remove these entries from the baseline or lower their counts. If Apple’s audit finds one only on some runs, a person can mark it with `\"intermittent\": true` instead.", ""]
+                lines += comparison.fixed.map(entry)
+            }
+            if !comparison.notSeen.isEmpty {
+                lines += ["", "## Intermittent, not found this time", "", "Marked as intermittent in the baseline and found fewer times or not at all. This does not mean that they are fixed: a person removes them once they are.", ""]
+                lines += comparison.notSeen.map(entry)
             }
         } else {
             lines += section("Issues", issues, empty: "None detected.")
@@ -78,7 +82,7 @@ extension Report {
         case .failed where screens.isEmpty:
             "**Result: FAILED.** No screen was audited."
         case .failed where mode == .baselineMissing:
-            "**Result: FAILED.** The baseline file does not exist, so there is nothing to compare with. \(totals)"
+            "**Result: FAILED.** The baseline file does not exist or cannot be read, so there is nothing to compare with. \(totals)"
         case .failed:
             "**Result: FAILED.** \(mode == .baseline ? "\(new) new since the baseline, " : "")\(totals)"
         case .passed:
@@ -124,6 +128,10 @@ extension Report {
             }
         }
         return lines.map { "- \($0.subjects.joined(separator: ", "))\($0.rest)" }
+    }
+
+    private func entry(_ entry: Baseline.Entry) -> String {
+        "- \(entry.check.title): \(entry.element.map(code) ?? "unnamed element"), \(inline(entry.screen)) (\(entry.configuration.title))"
     }
 
     private func subject(_ issue: Issue) -> String {
