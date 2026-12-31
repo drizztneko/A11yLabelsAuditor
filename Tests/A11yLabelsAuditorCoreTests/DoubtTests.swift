@@ -146,3 +146,32 @@ func otherUnreadableNamesStillFail(element: String) {
     #expect(lines.contains("- `Everywhere`: Home · Profile (Large text (AX3))"))
     #expect(lines.contains("- 1 unnamed element" + place))
 }
+
+@Test func textSizeWithoutLocationIsDoubtfulOnlyBeforeIOS26() {
+    func finding(_ check: Check, old: Bool?) -> Finding { Finding(check: check, summary: "", detail: "", isFromOldSystem: old) }
+    for check in [Check.dynamicType, .textClipped] {
+        #expect(finding(check, old: true).doubt == .oldSystem)
+        #expect(finding(check, old: nil).doubt == nil)
+        var located = finding(check, old: true)
+        located.frame = Rect(x: 0, y: 0, width: 10, height: 10)
+        #expect(located.doubt == nil)
+        located = finding(check, old: true)
+        located.element = "Total"
+        #expect(located.doubt == nil)
+    }
+    #expect(finding(.trait, old: true).doubt == nil)
+
+    let emoji = Finding(check: .textClipped, summary: "", detail: "", element: "👑")
+    let result = report([finding(.dynamicType, old: true), finding(.dynamicType, old: true), finding(.textClipped, old: true), emoji],
+                        claimed: [.largerText])
+    #expect(result.outcome == .passed)
+    #expect(result.status(for: .largerText) == .needsReview)
+    #expect(result.voiceOverWarning == nil)
+    let markdown = result.markdown(), html = result.html()
+    #expect(markdown.contains("Another 4 to review by a person."))
+    #expect(markdown.contains("- 2 unnamed elements: Home (Light), Dynamic Type"))
+    #expect(markdown.contains("- 1 unnamed element: Home (Light), Clipped text"))
+    #expect(markdown.contains("- `👑`: Home (Light)\n"))
+    #expect(html.contains("<strong>3 Dynamic Type, Clipped text:</strong>"))
+    #expect(html.contains("<strong>1 Clipped text:</strong>"))
+}

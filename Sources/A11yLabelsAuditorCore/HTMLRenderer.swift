@@ -68,8 +68,9 @@ extension Report {
         let doubtful = doubtful
         guard !doubtful.isEmpty else { return "" }
         let items = Finding.Doubt.allCases.compactMap { doubt -> String? in
-            let count = doubtful.filter { $0.check == doubt.check }.elementCount
-            return count == 0 ? nil : "<li><strong>\(count) \(esc(doubt.check.title)):</strong> \(esc(doubt.explanation))</li>"
+            let found = doubtful.filter { $0.doubt == doubt }
+            let titles = Check.allCases.filter { check in found.contains { $0.check == check } }.map(\.title)
+            return found.isEmpty ? nil : "<li><strong>\(found.elementCount) \(esc(titles.joined(separator: ", "))):</strong> \(esc(doubt.explanation))</li>"
         }.joined()
         return "<p><strong>\(doubtful.elementCount) to review.</strong> These results may be wrong. They do not fail the test, "
             + "but a person has to look at them. Those with a known position have a dashed box on the screenshots.</p><ul>\(items)</ul>"
@@ -124,6 +125,7 @@ extension Report {
             case .amount: " (to review: it is an amount)"
             case .noLocation: " (to review: no location)"
             case .emoji: " (to review: it is an emoji)"
+            case .oldSystem: " (to review: no location, and before iOS 26 it is often wrong)"
             case nil: nil
             }
             return "<li><strong>\(esc(finding.summary))</strong>\(doubt ?? "")"

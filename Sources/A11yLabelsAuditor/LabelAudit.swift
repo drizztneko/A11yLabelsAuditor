@@ -386,6 +386,10 @@ private extension Finding {
         }
         self.init(check: check, summary: issue.compactDescription, detail: issue.detailedDescription,
                   element: name, identifier: identifier, frame: rect)
+        if check == .dynamicType || check == .textClipped, element == nil, frame == nil {
+            // 19, because tests built with an older SDK can see iOS 26 as 19. There is no real iOS 19.
+            if #unavailable(iOS 19) { isFromOldSystem = true }
+        }
     }
 }
 
